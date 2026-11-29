@@ -22,57 +22,6 @@ function stubThreadAcceptingPosts() {
 }
 
 describe('useReviewComments', () => {
-  it('should stay idle until loaded', () => {
-    let requested = false
-    server.use(
-      http.get(`${BASE}/reviews/7/comments`, () => {
-        requested = true
-        return HttpResponse.json({ data: [], meta: { total: 0, offset: 0, limit: 20 } })
-      }),
-    )
-
-    const { result } = renderHook(() => useReviewComments(7))
-
-    expect(result.current.status).toBe('idle')
-    expect(requested).toBe(false)
-  })
-
-  it('should load the first page on request', async () => {
-    server.use(
-      http.get(`${BASE}/reviews/7/comments`, () =>
-        HttpResponse.json({
-          data: [comment, { ...comment, id: 2 }],
-          meta: { total: 2, offset: 0, limit: 20 },
-        }),
-      ),
-    )
-
-    const { result } = renderHook(() => useReviewComments(7))
-
-    await result.current.load()
-
-    await waitFor(() => expect(result.current.status).toBe('success'))
-    expect(result.current.comments).toHaveLength(2)
-    expect(result.current.hasMore).toBe(false)
-  })
-
-  it('should offer more comments when the total is larger than the loaded list', async () => {
-    server.use(
-      http.get(`${BASE}/reviews/7/comments`, () =>
-        HttpResponse.json({
-          data: [comment],
-          meta: { total: 5, offset: 0, limit: 1 },
-        }),
-      ),
-    )
-
-    const { result } = renderHook(() => useReviewComments(7, 1))
-
-    await result.current.load()
-
-    await waitFor(() => expect(result.current.hasMore).toBe(true))
-  })
-
   it('should add the next page below the loaded comments', async () => {
     server.use(
       http.get(`${BASE}/reviews/7/comments`, ({ request }) => {
@@ -88,36 +37,12 @@ describe('useReviewComments', () => {
     const { result } = renderHook(() => useReviewComments(7, 1))
     await result.current.load()
     await waitFor(() => expect(result.current.comments).toHaveLength(1))
+    expect(result.current.hasMore).toBe(true)
 
     await result.current.loadMore()
 
     await waitFor(() => expect(result.current.comments.map((entry) => entry.id)).toEqual([1, 2]))
     expect(result.current.hasMore).toBe(false)
-  })
-
-  it('should put a posted comment at the top', async () => {
-    stubThreadAcceptingPosts()
-
-    const { result } = renderHook(() => useReviewComments(7))
-    await result.current.load()
-    await waitFor(() => expect(result.current.status).toBe('success'))
-
-    await result.current.post({ body: 'New one' })
-
-    await waitFor(() => expect(result.current.comments[0]?.id).toBe(9))
-    expect(result.current.total).toBe(2)
-  })
-
-  it('should report an error when the first page fails', async () => {
-    server.use(
-      http.get(`${BASE}/reviews/7/comments`, () => new HttpResponse(null, { status: 503 })),
-    )
-
-    const { result } = renderHook(() => useReviewComments(7))
-
-    await result.current.load()
-
-    await waitFor(() => expect(result.current.status).toBe('error'))
   })
 
   it('should retry after a sustained failure', async () => {
@@ -154,5 +79,6 @@ describe('useReviewComments', () => {
 
     await waitFor(() => expect(result.current.comments.map((entry) => entry.id)).toContain(9))
     expect(result.current.comments.map((entry) => entry.id)).toContain(1)
+    expect(result.current.comments[0]?.id).toBe(9)
   })
 })

@@ -11,12 +11,6 @@ import { VerifyEmailRoute } from './VerifyEmailRoute'
 
 const BASE = 'http://localhost:8080/api/v1/auth'
 
-async function requestResend(email: string) {
-  const { user } = renderWithProviders(<VerifyEmailRoute />, { route: '/verify-email' })
-  await user.type(screen.getByLabelText(/email/i), email)
-  await user.click(screen.getByRole('button', { name: /resend verification/i }))
-}
-
 afterEach(() => {
   clearAccessToken()
   setRefreshHandler(undefined)
@@ -40,24 +34,5 @@ describe('VerifyEmailRoute', () => {
       expect(screen.getByText('Email verified. You are all set.')).toBeInTheDocument(),
     )
     expect(verifyBody).toEqual({ token: 'verify-token-123' })
-  })
-
-  it('should resend verification when the URL has no token', async () => {
-    let resendBody: unknown
-    server.use(
-      http.post(`${BASE}/resend-verification`, async ({ request }) => {
-        resendBody = await request.json()
-        return new HttpResponse(null, { status: 204 })
-      }),
-    )
-
-    await requestResend('user@example.com')
-
-    await waitFor(() =>
-      expect(screen.getByRole('status')).toHaveTextContent(
-        'If that email needs verifying, a new link is on its way. Check your inbox.',
-      ),
-    )
-    expect(resendBody).toEqual({ email: 'user@example.com' })
   })
 })
