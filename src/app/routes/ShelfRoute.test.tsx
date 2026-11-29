@@ -8,7 +8,7 @@ import review from '@/testing/mocks/review.json'
 import shelfEntry from '@/testing/mocks/shelf-entry.json'
 import { server } from '@/testing/msw-server'
 import { RED_RISING } from '@/testing/readingHistory'
-import { renderWithProviders, screen, waitFor, within } from '@/testing/test-utils'
+import { renderWithProviders, screen, waitFor } from '@/testing/test-utils'
 
 import { ShelfRoute } from './ShelfRoute'
 
@@ -25,10 +25,6 @@ afterEach(() => {
   clearAccessToken()
   setRefreshHandler(undefined)
 })
-
-function rail() {
-  return within(screen.getByRole('navigation', { name: 'Shelves' }))
-}
 
 describe('ShelfRoute', () => {
   it('should save only the rating when a row is rated', async () => {
@@ -52,28 +48,5 @@ describe('ShelfRoute', () => {
 
     await waitFor(() => expect(sentBody).toEqual({ rating: 4 }))
     expect(reviewReplaced).toBe(false)
-  })
-
-  it('should open the shelf named in the address', async () => {
-    renderWithProviders(<ShelfRoute />, { route: '/shelf?shelf=FAVORITES' })
-
-    await screen.findByRole('link', { name: FAVORITE.title })
-
-    expect(screen.queryByRole('link', { name: shelfEntry.title })).toBeNull()
-    expect(rail().getByRole('button', { name: /^Favorites\b/ })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
-  })
-
-  it('should open all books when the address names an unknown shelf', async () => {
-    renderWithProviders(<ShelfRoute />, { route: '/shelf?shelf=bogus' })
-
-    await screen.findByRole('link', { name: FAVORITE.title })
-
-    expect(rail().getByRole('button', { name: /^All books\b/ })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
   })
 })

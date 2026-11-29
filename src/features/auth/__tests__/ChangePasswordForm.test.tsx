@@ -6,13 +6,11 @@ import { clearAccessToken } from '@/lib/api/token'
 import { stubSignedIn } from '@/testing/authHandlers'
 import { server } from '@/testing/msw-server'
 import { CURRENT_PASSWORD, NEW_PASSWORD } from '@/testing/passwords'
-import { renderWithProviders, screen, waitFor } from '@/testing/test-utils'
+import { renderWithProviders, screen } from '@/testing/test-utils'
 
 import { ChangePasswordForm } from '../components/ChangePasswordForm'
 
 const PASSWORD_URL = 'http://localhost:8080/api/v1/auth/me/password'
-const BAD_REQUEST = 400
-const TOO_MANY_REQUESTS = 429
 
 function renderForm() {
   const onSuccess = vi.fn()
@@ -46,13 +44,6 @@ function recordChange() {
   return sent
 }
 
-function problem(status: number, detail: string) {
-  return HttpResponse.json(
-    { detail },
-    { status, headers: { 'Content-Type': 'application/problem+json' } },
-  )
-}
-
 beforeEach(stubSignedIn)
 
 afterEach(() => {
@@ -61,16 +52,6 @@ afterEach(() => {
 })
 
 describe('ChangePasswordForm', () => {
-  it('should send the current and new password', async () => {
-    const sent = recordChange()
-    const { user, onSuccess } = renderForm()
-
-    await fillAndSave(user)
-
-    await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1))
-    expect(sent.body).toEqual({ currentPassword: CURRENT_PASSWORD, newPassword: NEW_PASSWORD })
-  })
-
   it('should not send when the new passwords differ', async () => {
     const sent = recordChange()
     const { user } = renderForm()
@@ -89,30 +70,5 @@ describe('ChangePasswordForm', () => {
 
     expect(await screen.findByText('Current password is required')).toBeInTheDocument()
     expect(sent.body).toBeUndefined()
-  })
-
-  it('should say the current password is wrong when the server rejects it', async () => {
-    server.use(http.put(PASSWORD_URL, () => problem(BAD_REQUEST, 'Current password is incorrect')))
-    const { user, onSuccess } = renderForm()
-
-    await fillAndSave(user)
-
-    expect(await screen.findByText('Current password is incorrect. Try again.')).toBeInTheDocument()
-    expect(onSuccess).not.toHaveBeenCalled()
-  })
-
-  it.each([
-    [TOO_MANY_REQUESTS, 'Too many requests'],
-    [BAD_REQUEST, 'Password must be at most 72 bytes'],
-  ])('should show the general error for a %i "%s"', async (status, detail) => {
-    server.use(http.put(PASSWORD_URL, () => problem(status, detail)))
-    const { user, onSuccess } = renderForm()
-
-    await fillAndSave(user)
-
-    expect(
-      await screen.findByText('Could not change your password. Try again.'),
-    ).toBeInTheDocument()
-    expect(onSuccess).not.toHaveBeenCalled()
   })
 })

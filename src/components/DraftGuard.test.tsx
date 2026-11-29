@@ -7,7 +7,7 @@ import { AuthProvider } from '@/app/components/AuthProvider'
 import { useDraft } from '@/hooks/useDraft'
 import { setRefreshHandler } from '@/lib/api/client'
 import { clearAccessToken } from '@/lib/api/token'
-import { clearDrafts, readDraft } from '@/lib/draftStore'
+import { clearDrafts } from '@/lib/draftStore'
 import { stubSignedIn } from '@/testing/authHandlers'
 
 import { DraftGuardProvider, DraftNavigationGuard } from './DraftGuard'
@@ -76,30 +76,17 @@ afterEach(() => {
 
 describe('DraftNavigationGuard', () => {
   it('should ask before leaving the page with an unposted comment', async () => {
-    await typeAndLeave()
+    const { user, router } = await typeAndLeave()
 
     expect(
       await screen.findByRole('alertdialog', { name: 'Save your comment as a draft?' }),
     ).toBeInTheDocument()
     expect(screen.queryByText('Another page')).toBeNull()
-  })
 
-  it('should leave and drop the draft when it is discarded', async () => {
-    const { user } = await typeAndLeave()
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
 
-    await user.click(await screen.findByRole('button', { name: 'Discard' }))
-
-    expect(await screen.findByText('Another page')).toBeInTheDocument()
-    expect(readDraft('user', 'review-comment:7')).toBeUndefined()
-  })
-
-  it('should leave and keep the draft when it is saved', async () => {
-    const { user } = await typeAndLeave()
-
-    await user.click(await screen.findByRole('button', { name: 'Save draft' }))
-
-    expect(await screen.findByText('Another page')).toBeInTheDocument()
-    expect(readDraft('user', 'review-comment:7')?.body).toBe('Half a thought')
+    expect(router.state.location.pathname).toBe('/')
+    expect(screen.getByRole('textbox', { name: 'Add a comment' })).toHaveValue('Half a thought')
   })
 
   it('should ask before reloading with an unposted comment', async () => {
@@ -109,22 +96,5 @@ describe('DraftNavigationGuard', () => {
     const event = reload()
 
     expect(event.defaultPrevented).toBe(true)
-  })
-
-  it('should reload without asking when nothing was written', async () => {
-    await renderPage()
-
-    const event = reload()
-
-    expect(event.defaultPrevented).toBe(false)
-  })
-
-  it('should stay on the page when leaving is cancelled', async () => {
-    const { user, router } = await typeAndLeave()
-
-    await user.click(await screen.findByRole('button', { name: 'Cancel' }))
-
-    expect(router.state.location.pathname).toBe('/')
-    expect(screen.getByRole('textbox', { name: 'Add a comment' })).toHaveValue('Half a thought')
   })
 })

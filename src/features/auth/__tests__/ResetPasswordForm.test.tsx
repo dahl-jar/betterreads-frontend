@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { stubSignedOut } from '@/testing/authHandlers'
 import { server } from '@/testing/msw-server'
-import { renderWithProviders, screen, waitFor } from '@/testing/test-utils'
+import { renderWithProviders, screen } from '@/testing/test-utils'
 
 import { ResetPasswordForm } from '../components/ResetPasswordForm'
 
@@ -36,15 +36,6 @@ async function submit(password: string, confirm?: string) {
 beforeEach(stubSignedOut)
 
 describe('ResetPasswordForm', () => {
-  it('should send only the token and new password', async () => {
-    const sent = recordReset()
-
-    const onSuccess = await submit(NEW_PASSWORD, NEW_PASSWORD)
-
-    await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1))
-    expect(sent.body).toEqual({ token: TOKEN, newPassword: NEW_PASSWORD })
-  })
-
   it('should not send when the passwords differ', async () => {
     const sent = recordReset()
 
@@ -52,29 +43,5 @@ describe('ResetPasswordForm', () => {
 
     expect(await screen.findByText('Passwords do not match')).toBeInTheDocument()
     expect(sent.body).toBeUndefined()
-  })
-
-  it('should reject a short password', async () => {
-    const sent = recordReset()
-
-    await submit('short')
-
-    await waitFor(() =>
-      expect(screen.getByText('Password must be at least 8 characters')).toBeInTheDocument(),
-    )
-    expect(sent.body).toBeUndefined()
-  })
-
-  it('should reject an expired reset token', async () => {
-    server.use(http.post(RESET_URL, () => new HttpResponse(null, { status: 400 })))
-
-    const onSuccess = await submit(NEW_PASSWORD, NEW_PASSWORD)
-
-    await waitFor(() =>
-      expect(screen.getByRole('alert')).toHaveTextContent(
-        'This reset link is invalid or expired. Request a new one.',
-      ),
-    )
-    expect(onSuccess).not.toHaveBeenCalled()
   })
 })

@@ -25,7 +25,7 @@ afterEach(() => {
 })
 
 describe('refresh', () => {
-  it('should collapse concurrent calls into one network rotation', async () => {
+  it('should share one rotation between concurrent calls and start a new one after it settles', async () => {
     const rotations = countRotations()
 
     const [first, second] = await Promise.all([refresh(), refresh()])
@@ -33,25 +33,17 @@ describe('refresh', () => {
     expect(rotations.count).toBe(1)
     expect(first.accessToken).toBe('jwt-1')
     expect(second.accessToken).toBe('jwt-1')
-  })
 
-  it('should rotate after the prior refresh settles', async () => {
-    const rotations = countRotations()
-
-    const initial = await refresh()
     const next = await refresh()
 
     expect(rotations.count).toBe(2)
-    expect(initial.accessToken).toBe('jwt-1')
     expect(next.accessToken).toBe('jwt-2')
-  })
 
-  it('should let a later call retry after the in-flight rotation failed', async () => {
-    let rotations = 0
+    let failures = 0
     server.use(
       http.post(`${BASE}/refresh`, () => {
-        rotations += 1
-        if (rotations === 1) {
+        failures += 1
+        if (failures === 1) {
           return new HttpResponse(null, { status: 401 })
         }
         return HttpResponse.json({ data: { ...auth, accessToken: 'jwt-recovered' } })

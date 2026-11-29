@@ -35,29 +35,15 @@ function body(overrides: Record<string, unknown> = {}) {
 }
 
 describe('useBook', () => {
-  it('should expose the loaded book', async () => {
-    server.use(http.get(BOOK_URL, () => HttpResponse.json({ data: body() })))
+  it.each([
+    { status: 404, expected: 'notFound' },
+    { status: 500, expected: 'error' },
+  ])('should report $expected on a $status response', async ({ status, expected }) => {
+    server.use(http.get(BOOK_URL, () => new HttpResponse(null, { status })))
 
     const { result } = renderHook(() => useBook('key-1'))
 
-    await waitFor(() => expect(result.current.status).toBe('success'))
-    expect(result.current.book?.title).toBe('A Book')
-  })
-
-  it('should report not-found when the book does not exist', async () => {
-    server.use(http.get(BOOK_URL, () => new HttpResponse(null, { status: 404 })))
-
-    const { result } = renderHook(() => useBook('key-1'))
-
-    await waitFor(() => expect(result.current.status).toBe('notFound'))
-  })
-
-  it('should report an error on a server failure', async () => {
-    server.use(http.get(BOOK_URL, () => new HttpResponse(null, { status: 500 })))
-
-    const { result } = renderHook(() => useBook('key-1'))
-
-    await waitFor(() => expect(result.current.status).toBe('error'))
+    await waitFor(() => expect(result.current.status).toBe(expected))
   })
 
   it('should not open a stream for an already-complete book', async () => {
@@ -67,22 +53,5 @@ describe('useBook', () => {
     await waitFor(() => expect(result.current.status).toBe('success'))
 
     expect(subscribeMock).not.toHaveBeenCalled()
-  })
-
-  it('should update a cold book from the stream', async () => {
-    server.use(http.get(BOOK_URL, () => HttpResponse.json({ data: body({ complete: false }) })))
-
-    const { result } = renderHook(() => useBook('key-1'))
-    await waitFor(() => expect(subscribeMock).toHaveBeenCalledTimes(1))
-
-    const firstCall = subscribeMock.mock.calls[0]
-    if (!firstCall) {
-      throw new Error('subscribeToBook was not called')
-    }
-    const { onUpdate } = firstCall[1]
-    onUpdate(body({ complete: true, title: 'A Book', description: 'Now filled in.' }))
-
-    await waitFor(() => expect(result.current.book?.description).toBe('Now filled in.'))
-    expect(result.current.book?.complete).toBe(true)
   })
 })

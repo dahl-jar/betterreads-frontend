@@ -28,9 +28,3 @@ export class FakeEventSource {
     this.closed = true
   }
 }
-
-export class ThrowingEventSource {
-  constructor() {
-    throw new Error('connection failed')
-  }
-}
