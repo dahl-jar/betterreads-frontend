@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import draft from '@/testing/mocks/draft.json'
 
-import { clearDrafts, readDraft, writeDraft } from './draftStore'
+import { clearDrafts, readDraft, removeDraft, writeDraft } from './draftStore'
 
 function reloadPage() {
   const stored = Object.keys(localStorage).map((key) => [key, localStorage.getItem(key) ?? ''])
@@ -43,5 +43,15 @@ describe('draftStore', () => {
 
     expect(readDraft('user', 'review:OL1W')).toBeUndefined()
     expect(localStorage.getItem('theme')).toBe('dark')
+  })
+
+  it('should keep a removed draft gone after the page reloads', () => {
+    writeDraft('user', 'review-comment:7', draft)
+    removeDraft('user', 'review-comment:7')
+    reloadPage()
+
+    const restored = readDraft('user', 'review-comment:7')
+
+    expect(restored).toBeUndefined()
   })
 })

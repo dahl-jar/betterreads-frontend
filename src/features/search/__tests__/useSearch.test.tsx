@@ -52,15 +52,18 @@ describe('useSearch', () => {
   it.each([
     { available: 40, page: 1, hasNextPage: true },
     { available: 3 * PAGE_SIZE, page: 3, hasNextPage: false },
-  ])('should stop at the last full page', async ({ available, page, hasNextPage }) => {
-    server.use(pageOf(available))
+  ])(
+    'should report a next page as $hasNextPage on page $page of $available results',
+    async ({ available, page, hasNextPage }) => {
+      server.use(pageOf(available))
 
-    const { result } = renderHook(() => useSearch('sanderson', page))
+      const { result } = renderHook(() => useSearch('sanderson', page))
 
-    await waitFor(() => expect(result.current.status).toBe('success'))
-    expect(result.current.hits).toHaveLength(PAGE_SIZE)
-    expect(result.current.hasNextPage).toBe(hasNextPage)
-  })
+      await waitFor(() => expect(result.current.status).toBe('success'))
+      expect(result.current.hits).toHaveLength(PAGE_SIZE)
+      expect(result.current.hasNextPage).toBe(hasNextPage)
+    },
+  )
 
   describe('live hits', () => {
     beforeEach(() => {

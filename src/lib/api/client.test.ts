@@ -107,6 +107,19 @@ describe('apiGet auth refresh', () => {
     expect(refreshHandler).toHaveBeenCalledTimes(1)
   })
 
+  it('should refresh only once per request', async () => {
+    setAccessToken('stale-token')
+    server.use(http.get(PROTECTED_URL, () => new HttpResponse(null, { status: 401 })))
+    const refreshHandler = vi.fn(() => {
+      setAccessToken('still-bad')
+      return Promise.resolve()
+    })
+    setRefreshHandler(refreshHandler)
+
+    await expect(apiGet('/api/v1/auth/me')).rejects.toBeInstanceOf(ApiError)
+    expect(refreshHandler).toHaveBeenCalledTimes(1)
+  })
+
   it('should not refresh a failed refresh request', async () => {
     let refreshAttempts = 0
     server.use(

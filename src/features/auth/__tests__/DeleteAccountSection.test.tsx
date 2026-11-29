@@ -30,5 +30,4 @@ describe('DeleteAccountSection', () => {
     await user.type(screen.getByRole('textbox'), 'delete')
     expect(confirm).toBeEnabled()
   })
-
 })

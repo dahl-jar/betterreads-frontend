@@ -5,7 +5,7 @@ import { render, screen } from '@/testing/test-utils'
 import { Markdown } from './Markdown'
 
 describe('Markdown', () => {
-  it('should drop raw HTML', () => {
+  it('should drop raw HTML, images and non-web link targets', () => {
     const source = [
       'Before <button>Press</button> after.',
       '<script>alert(1)</script>',

@@ -44,5 +44,4 @@ describe('ResetPasswordForm', () => {
     expect(await screen.findByText('Passwords do not match')).toBeInTheDocument()
     expect(sent.body).toBeUndefined()
   })
-
 })

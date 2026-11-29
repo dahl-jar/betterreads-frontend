@@ -71,5 +71,4 @@ describe('ChangePasswordForm', () => {
     expect(await screen.findByText('Current password is required')).toBeInTheDocument()
     expect(sent.body).toBeUndefined()
   })
-
 })

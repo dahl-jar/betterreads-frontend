@@ -35,18 +35,20 @@ beforeEach(stubSignedOut)
 describe('ForgotPasswordForm', () => {
   it.each([
     {
+      name: 'the forgot password form',
       form: <ForgotPasswordForm />,
       url: FORGOT_URL,
       button: /send reset link/i,
       message: 'If that email has an account, a reset link is on its way. Check your inbox.',
     },
     {
+      name: 'the resend verification form',
       form: <ResendVerificationForm>{null}</ResendVerificationForm>,
       url: `${AUTH_URL}/resend-verification`,
       button: /resend verification/i,
       message: 'If that email needs verifying, a new link is on its way. Check your inbox.',
     },
-  ])('should confirm the request', async ({ form, url, button, message }) => {
+  ])('should confirm the request from $name', async ({ form, url, button, message }) => {
     const emails = recordRequests(204, url)
     const { user } = renderWithProviders(form)
     await user.type(screen.getByLabelText(/email/i), KNOWN_EMAIL)

@@ -72,5 +72,4 @@ describe('RegisterForm', () => {
     expect(await screen.findByText(message)).toBeInTheDocument()
     expect(sent.body).toBeUndefined()
   })
-
 })

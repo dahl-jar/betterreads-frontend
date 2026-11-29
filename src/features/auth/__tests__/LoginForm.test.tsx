@@ -81,5 +81,4 @@ describe('LoginForm', () => {
     expect(screen.getByRole('link', VERIFY_LINK)).toHaveAttribute('href', '/verify-email')
     expect(onSuccess).not.toHaveBeenCalled()
   })
-
 })

@@ -25,7 +25,7 @@ afterEach(() => {
 })
 
 describe('refresh', () => {
-  it('should collapse concurrent calls into one network rotation', async () => {
+  it('should share one rotation between concurrent calls and start a new one after it settles', async () => {
     const rotations = countRotations()
 
     const [first, second] = await Promise.all([refresh(), refresh()])
