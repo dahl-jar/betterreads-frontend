@@ -7,7 +7,7 @@ import { stubSignedIn } from '@/testing/authHandlers'
 import shelfEntry from '@/testing/mocks/shelf-entry.json'
 import { server } from '@/testing/msw-server'
 import { GOLDEN_SON, MORNING_STAR, RED_RISING } from '@/testing/readingHistory'
-import { renderWithProviders, screen, within } from '@/testing/test-utils'
+import { renderWithProviders, screen, waitFor, within } from '@/testing/test-utils'
 
 import { ShelfList } from '../components/ShelfList'
 
@@ -98,9 +98,11 @@ describe('ShelfList', () => {
 
     expect(await screen.findByText('Could not save your rating. Try again.')).toBeInTheDocument()
     if (view === 'a row') {
-      expect(
-        firstOf(rowOf('Golden Son').getAllByRole('button', { name: 'Rate 5 of 5' })),
-      ).toHaveAttribute('aria-pressed', 'false')
+      await waitFor(() =>
+        expect(
+          firstOf(rowOf('Golden Son').getAllByRole('button', { name: 'Rate 5 of 5' })),
+        ).toHaveAttribute('aria-pressed', 'false'),
+      )
       expect(
         firstOf(rowOf('Golden Son').getAllByRole('button', { name: 'Rate 3 of 5' })),
       ).toHaveAttribute('aria-pressed', 'true')
