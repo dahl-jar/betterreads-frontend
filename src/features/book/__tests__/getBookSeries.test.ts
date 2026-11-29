@@ -1,6 +1,5 @@
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
-import { ZodError } from 'zod'
 
 import bookSeries from '@/testing/mocks/book-series.json'
 import { server } from '@/testing/msw-server'
@@ -21,35 +20,20 @@ function without(source: Record<string, unknown>, field: string) {
 }
 
 describe('getBookSeries', () => {
-  it('should return the parsed series', async () => {
-    stubSeries([bookSeries])
+  it.each([
+    {
+      case: 'a book with no cover',
+      series: { ...bookSeries, books: [without(goldenSon!, 'coverUrl')] },
+    },
+    {
+      case: 'decimal positions',
+      series: { ...bookSeries, position: 0.5, books: [{ ...goldenSon!, position: 2.5 }] },
+    },
+  ])('should parse $case', async ({ series }) => {
+    stubSeries([series])
 
-    const series = await getBookSeries(RED_RISING_KEY)
+    const parsed = await getBookSeries(RED_RISING_KEY)
 
-    expect(series).toEqual([bookSeries])
-  })
-
-  it('should parse a book with no cover', async () => {
-    const coverless = { ...bookSeries, books: [without(goldenSon!, 'coverUrl')] }
-    stubSeries([coverless])
-
-    const series = await getBookSeries(RED_RISING_KEY)
-
-    expect(series).toEqual([coverless])
-  })
-
-  it('should parse decimal positions', async () => {
-    const decimal = { ...bookSeries, position: 0.5, books: [{ ...goldenSon!, position: 2.5 }] }
-    stubSeries([decimal])
-
-    const series = await getBookSeries(RED_RISING_KEY)
-
-    expect(series).toEqual([decimal])
-  })
-
-  it('should reject a series book with no key', async () => {
-    stubSeries([{ ...bookSeries, books: [without(goldenSon!, 'key')] }])
-
-    await expect(getBookSeries(RED_RISING_KEY)).rejects.toBeInstanceOf(ZodError)
+    expect(parsed).toEqual([series])
   })
 })

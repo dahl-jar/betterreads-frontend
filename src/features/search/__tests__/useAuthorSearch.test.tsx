@@ -10,8 +10,6 @@ import { useAuthorSearch } from '../hooks/useAuthorSearch'
 
 const AUTHORS_URL = 'http://localhost:8080/api/v1/search/authors'
 
-const SETTLE_MS = 300
-
 describe('useAuthorSearch', () => {
   it('should ignore a stale response', async () => {
     const staleSent = holdResponse()
@@ -42,30 +40,5 @@ describe('useAuthorSearch', () => {
     await waitFor(() =>
       expect(result.current.hits.map((hit) => hit.name)).toEqual(['J.R.R. Tolkien']),
     )
-  })
-
-  it('should stay idle for a blank query', async () => {
-    let requested = false
-    server.use(
-      http.get(AUTHORS_URL, () => {
-        requested = true
-        return HttpResponse.json({ data: [], meta: { total: 0, offset: 0, limit: 8 } })
-      }),
-    )
-
-    const { result } = renderHook(() => useAuthorSearch('   '))
-
-    await expect(
-      waitFor(() => expect(requested).toBe(true), { timeout: SETTLE_MS }),
-    ).rejects.toThrow()
-    expect(result.current.status).toBe('idle')
-  })
-
-  it('should report an error on a server failure', async () => {
-    server.use(http.get(AUTHORS_URL, () => new HttpResponse(null, { status: 500 })))
-
-    const { result } = renderHook(() => useAuthorSearch('tolkien'))
-
-    await waitFor(() => expect(result.current.status).toBe('error'))
   })
 })

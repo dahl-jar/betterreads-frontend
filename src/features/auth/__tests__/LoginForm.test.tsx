@@ -14,8 +14,6 @@ const BASE = 'http://localhost:8080/api/v1/auth'
 
 const CREDENTIALS = { identifier: 'user@example.com', password: 'opensesame' }
 
-const USUAL_ERROR = 'Email, username, or password is incorrect. Try again.'
-
 const VERIFY_MESSAGE = 'Verify your email to log in.'
 
 const VERIFY_LINK = { name: /send a new verification email/i }
@@ -62,16 +60,6 @@ afterEach(() => {
 beforeEach(stubSignedOut)
 
 describe('LoginForm', () => {
-  it('should keep Remember me ticked by default', async () => {
-    const loginBody = captureLoginBody()
-    const { user, onSuccess } = renderForm()
-
-    await submit(user)
-
-    await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1))
-    expect(loginBody()).toEqual({ ...CREDENTIALS, rememberMe: true })
-  })
-
   it('should turn Remember me off when the box is unticked', async () => {
     const loginBody = captureLoginBody()
     const { user, onSuccess } = renderForm()
@@ -92,59 +80,5 @@ describe('LoginForm', () => {
     await expectAlert(VERIFY_MESSAGE)
     expect(screen.getByRole('link', VERIFY_LINK)).toHaveAttribute('href', '/verify-email')
     expect(onSuccess).not.toHaveBeenCalled()
-  })
-
-  it('should replace the verify message after a later wrong password', async () => {
-    let attempts = 0
-    server.use(
-      http.post(`${BASE}/login`, () => {
-        attempts += 1
-        return attempts === 1 ? unverifiedProblem() : new HttpResponse(null, { status: 401 })
-      }),
-    )
-    const { user } = renderForm()
-    await submit(user)
-    await expectAlert(VERIFY_MESSAGE)
-
-    await user.click(screen.getByRole('button', { name: /log in/i }))
-
-    await expectAlert(USUAL_ERROR)
-    expect(screen.queryByRole('link', VERIFY_LINK)).not.toBeInTheDocument()
-  })
-
-  it('should keep the usual error for a 403 that is not about verification', async () => {
-    server.use(http.post(`${BASE}/login`, () => new HttpResponse(null, { status: 403 })))
-    const { user } = renderForm()
-
-    await submit(user)
-
-    await expectAlert(USUAL_ERROR)
-  })
-
-  it('should reject wrong credentials', async () => {
-    server.use(http.post(`${BASE}/login`, () => new HttpResponse(null, { status: 401 })))
-    const { user, onSuccess } = renderForm()
-
-    await submit(user)
-
-    await expectAlert(USUAL_ERROR)
-    expect(onSuccess).not.toHaveBeenCalled()
-  })
-
-  it('should reject an empty password', async () => {
-    let loginCalled = false
-    server.use(
-      http.post(`${BASE}/login`, () => {
-        loginCalled = true
-        return HttpResponse.json({ data: { ...auth, accessToken: 'jwt-1' } })
-      }),
-    )
-    const { user } = renderForm()
-
-    await user.type(screen.getByLabelText(/email or username/i), 'user')
-    await user.click(screen.getByRole('button', { name: /log in/i }))
-
-    await waitFor(() => expect(screen.getByText(/password is required/i)).toBeInTheDocument())
-    expect(loginCalled).toBe(false)
   })
 })

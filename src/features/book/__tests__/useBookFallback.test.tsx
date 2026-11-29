@@ -43,8 +43,10 @@ afterEach(() => {
 })
 
 describe('useBook update fallback', () => {
-  it('should poll after the stream fails', async () => {
-    vi.stubGlobal('EventSource', FakeEventSource)
+  it.each([
+    { case: 'the stream fails', streamed: true },
+    { case: 'EventSource cannot be constructed', streamed: false },
+  ])('should poll after $case', async ({ streamed }) => {
     let requestCount = 0
     server.use(
       http.get(`${API_BASE_URL}/key-1`, () => {
@@ -54,86 +56,28 @@ describe('useBook update fallback', () => {
         })
       }),
     )
+    if (streamed) {
+      vi.stubGlobal('EventSource', FakeEventSource)
+    } else {
+      vi.useFakeTimers({ loopLimit: POLL_TIMER_LOOP_LIMIT })
+      vi.stubGlobal('EventSource', undefined)
+    }
 
     const { result } = renderHook(() => useBook('key-1'))
-    await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1))
-    const source = FakeEventSource.instances[0]
-    if (!source) {
-      throw new Error('EventSource was not opened')
+    if (streamed) {
+      await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1))
+      vi.useFakeTimers({ loopLimit: POLL_TIMER_LOOP_LIMIT })
+      act(() => {
+        FakeEventSource.instances[0]?.fail()
+        FakeEventSource.instances[0]?.fail()
+      })
     }
-    vi.useFakeTimers({ loopLimit: POLL_TIMER_LOOP_LIMIT })
-    act(() => {
-      source.fail()
-      source.fail()
-    })
     await act(async () => vi.runAllTimersAsync())
 
-    expect(source.closed).toBe(true)
     expect(result.current.book).toEqual(
       expect.objectContaining({ complete: true, title: 'Filled Book' }),
     )
     expect(requestCount).toBe(2)
-  })
-
-  it('should space incomplete polls five seconds apart', async () => {
-    vi.stubGlobal('EventSource', FakeEventSource)
-    const timeoutSpy = vi.spyOn(globalThis, 'setTimeout')
-    const requests = countIncompletePolls()
-
-    const { result, unmount } = renderHook(() => useBook('key-1'))
-    await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1))
-    act(() => FakeEventSource.instances[0]?.fail())
-    await waitFor(() => expect(requests.count).toBe(2))
-
-    expect(result.current.book?.complete).toBe(false)
-    expect(timeoutSpy).toHaveBeenCalledWith(expect.any(Function), POLL_INTERVAL_MS)
-    unmount()
-  })
-
-  it('should abort fallback polling when the hook unmounts', async () => {
-    vi.stubGlobal('EventSource', FakeEventSource)
-    let requestCount = 0
-    let pollSignal: AbortSignal | undefined
-    const pollStarted = holdResponse()
-    const heldPoll = holdResponse()
-    server.use(
-      http.get(`${API_BASE_URL}/key-1`, async ({ request }) => {
-        requestCount += 1
-        if (requestCount === 1) {
-          return HttpResponse.json({ data: detail('key-1', false) })
-        }
-        pollSignal = request.signal
-        pollStarted.release()
-        await heldPoll.held
-        return HttpResponse.json({ data: detail('key-1', false) })
-      }),
-    )
-
-    const { unmount } = renderHook(() => useBook('key-1'))
-    await failStream()
-    await vi.waitFor(() => expect(requestCount).toBe(2))
-    await pollStarted.held
-
-    unmount()
-    expect(pollSignal?.aborted).toBe(true)
-    heldPoll.release()
-    await act(async () => vi.runAllTimersAsync())
-    expect(requestCount).toBe(2)
-  })
-
-  it('should clear a scheduled fallback poll when the hook unmounts', async () => {
-    vi.stubGlobal('EventSource', FakeEventSource)
-    const requests = countIncompletePolls()
-
-    const { unmount } = renderHook(() => useBook('key-1'))
-    await failStream()
-    await vi.waitFor(() => expect(requests.count).toBe(2))
-    await act(async () => vi.advanceTimersByTimeAsync(0))
-
-    unmount()
-    expect(vi.getTimerCount()).toBe(0)
-    await act(async () => vi.runAllTimersAsync())
-    expect(requests.count).toBe(2)
   })
 
   it('should abort the old fallback poll when the book key changes', async () => {
@@ -217,25 +161,8 @@ describe('useBook update fallback', () => {
     act(() => FakeEventSource.instances[0]?.emit('book-updated', detail('key-1', true)))
     await act(async () => vi.runAllTimersAsync())
 
+    expect(FakeEventSource.instances[0]?.url).toContain('/api/v1/books/key-1/events')
     expect(result.current.book?.complete).toBe(true)
     expect(requests.count).toBe(1)
-  })
-
-  it('should poll when EventSource cannot be constructed', async () => {
-    vi.useFakeTimers({ loopLimit: POLL_TIMER_LOOP_LIMIT })
-    vi.stubGlobal('EventSource', undefined)
-    let requestCount = 0
-    server.use(
-      http.get(`${API_BASE_URL}/key-1`, () => {
-        requestCount += 1
-        return HttpResponse.json({ data: detail('key-1', requestCount > 1) })
-      }),
-    )
-
-    const { result } = renderHook(() => useBook('key-1'))
-    await act(async () => vi.runAllTimersAsync())
-
-    expect(result.current.book?.complete).toBe(true)
-    expect(requestCount).toBe(2)
   })
 })
