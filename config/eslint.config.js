@@ -28,7 +28,7 @@ export default defineConfig([
     },
     settings: {
       'import/resolver': {
-        typescript: { project: './tsconfig.app.json' },
+        typescript: { project: './config/tsconfig.app.json' },
       },
     },
     rules: {
@@ -68,7 +68,7 @@ export default defineConfig([
     },
   },
   {
-    files: ['vite.config.ts', 'src/main.tsx', '**/*.config.{ts,js}'],
+    files: ['config/vite.config.ts', 'src/main.tsx', '**/*.config.{ts,js}'],
     rules: { 'import/no-default-export': 'off' },
   },
   {
