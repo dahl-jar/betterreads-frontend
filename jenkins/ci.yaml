@@ -1,0 +1,11 @@
+kind: typescript
+
+'on':
+  push:
+    branches: ['**']
+
+deploy:
+  branches: [main]
+  things:
+    - name: app
+      paths: ['**']
