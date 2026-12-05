@@ -73,7 +73,7 @@ export default defineConfig([
   },
   {
     files: ['src/{features,app,components,lib}/**/*.test.{ts,tsx}'],
-    ignores: ['src/{features,app,components,lib}/**/__tests__/**'],
+    ignores: ['src/features/*/__tests__/**', 'src/{app,components,lib}/**/__tests__/**'],
     rules: {
       'no-restricted-syntax': [
         'error',
