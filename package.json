@@ -9,14 +9,14 @@
     "pnpm": ">=10 <11"
   },
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
-    "preview": "vite preview",
-    "lint": "eslint .",
-    "typecheck": "tsc -b && tsc --noEmit -p tsconfig.test.json",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "test:coverage": "vitest run --coverage",
+    "dev": "vite --config config/vite.config.ts",
+    "build": "tsc -b && vite build --config config/vite.config.ts",
+    "preview": "vite preview --config config/vite.config.ts",
+    "lint": "eslint -c config/eslint.config.js .",
+    "typecheck": "tsc -b && tsc --noEmit -p config/tsconfig.test.json",
+    "test": "vitest run --config config/vite.config.ts",
+    "test:watch": "vitest --config config/vite.config.ts",
+    "test:coverage": "vitest run --config config/vite.config.ts --coverage",
     "format": "prettier --write src",
     "format:check": "prettier --check src",
     "audit:ci": "pnpm audit --audit-level=low --registry=https://registry.npmjs.org/",
@@ -64,5 +64,25 @@
     "typescript-eslint": "8.60.1",
     "vite": "8.3.6",
     "vitest": "5.1.0"
+  },
+  "prettier": {
+    "printWidth": 100,
+    "semi": false,
+    "singleQuote": true,
+    "trailingComma": "all"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [],
+    "overrides": {
+      "source-map-js": ">=1.2.2",
+      "undici@<7.30.1": "7.30.2",
+      "minimatch@>=7.0.0 <11.0.1": "11.0.4"
+    },
+    "peerDependencyRules": {
+      "allowedVersions": {
+        "eslint-plugin-import>eslint": "9",
+        "eslint-plugin-jsx-a11y>eslint": "9"
+      }
+    }
   }
 }
