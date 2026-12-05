@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import draft from '@/testing/mocks/draft.json'
 
-import { clearDrafts, readDraft, removeDraft, writeDraft } from './draftStore'
+import { clearDrafts, readDraft, removeDraft, writeDraft } from '../draftStore'
 
 function reloadPage() {
   const stored = Object.keys(localStorage).map((key) => [key, localStorage.getItem(key) ?? ''])

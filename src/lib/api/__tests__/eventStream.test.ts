@@ -3,7 +3,7 @@ import { z } from 'zod'
 
 import { FakeEventSource } from '@/testing/fakeEventSource'
 
-import { openEventStream } from './eventStream'
+import { openEventStream } from '../eventStream'
 
 const MAX_RETRY_MS = 60_000
 

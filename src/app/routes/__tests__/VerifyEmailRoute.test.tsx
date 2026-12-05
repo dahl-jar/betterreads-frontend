@@ -7,7 +7,7 @@ import { stubSignedOut } from '@/testing/authHandlers'
 import { server } from '@/testing/msw-server'
 import { renderWithProviders, screen, waitFor } from '@/testing/test-utils'
 
-import { VerifyEmailRoute } from './VerifyEmailRoute'
+import { VerifyEmailRoute } from '../VerifyEmailRoute'
 
 const BASE = 'http://localhost:8080/api/v1/auth'
 

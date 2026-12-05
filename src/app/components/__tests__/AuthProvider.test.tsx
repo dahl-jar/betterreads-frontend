@@ -12,7 +12,7 @@ import auth from '@/testing/mocks/auth.json'
 import draft from '@/testing/mocks/draft.json'
 import { server } from '@/testing/msw-server'
 
-import { AuthProvider } from './AuthProvider'
+import { AuthProvider } from '../AuthProvider'
 
 const BASE = 'http://localhost:8080/api/v1/auth'
 

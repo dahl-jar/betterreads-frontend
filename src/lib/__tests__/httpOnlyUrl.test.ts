@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { httpOnlyUrl } from './httpOnlyUrl'
+import { httpOnlyUrl } from '../httpOnlyUrl'
 
 describe('httpOnlyUrl', () => {
   it.each([

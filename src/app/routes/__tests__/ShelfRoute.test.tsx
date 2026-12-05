@@ -10,7 +10,7 @@ import { server } from '@/testing/msw-server'
 import { RED_RISING } from '@/testing/readingHistory'
 import { renderWithProviders, screen, waitFor } from '@/testing/test-utils'
 
-import { ShelfRoute } from './ShelfRoute'
+import { ShelfRoute } from '../ShelfRoute'
 
 const SHELF_URL = 'http://localhost:8080/api/v1/me/books'
 const REVIEW_URL = `http://localhost:8080/api/v1/books/${shelfEntry.key}/reviews/me`

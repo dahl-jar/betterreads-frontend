@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { returnPathOf } from './returnPath'
+import { returnPathOf } from '../returnPath'
 
 describe('returnPathOf', () => {
   it.each([
