@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { holdResponse } from '@/testing/holdResponse'
 import { server } from '@/testing/msw-server'
 
-import { apiGet, apiPost, ApiError, setRefreshHandler } from './client'
-import { clearAccessToken, setAccessToken } from './token'
+import { apiGet, apiPost, ApiError, setRefreshHandler } from '../client'
+import { clearAccessToken, setAccessToken } from '../token'
 
 const PROTECTED_URL = 'http://localhost:8080/api/v1/auth/me'
 const REFRESH_URL = 'http://localhost:8080/api/v1/auth/refresh'

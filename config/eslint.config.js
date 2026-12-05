@@ -72,14 +72,14 @@ export default defineConfig([
     rules: { 'import/no-default-export': 'off' },
   },
   {
-    files: ['src/features/**/*.test.{ts,tsx}'],
-    ignores: ['src/features/*/__tests__/**'],
+    files: ['src/{features,app,components,lib}/**/*.test.{ts,tsx}'],
+    ignores: ['src/features/*/__tests__/**', 'src/{app,components,lib}/**/__tests__/**'],
     rules: {
       'no-restricted-syntax': [
         'error',
         {
           selector: 'Program',
-          message: 'Feature tests belong in the feature __tests__ folder.',
+          message: 'Tests belong in a __tests__ folder beside the file.',
         },
       ],
     },

@@ -10,7 +10,7 @@ import { clearAccessToken } from '@/lib/api/token'
 import { clearDrafts } from '@/lib/draftStore'
 import { stubSignedIn } from '@/testing/authHandlers'
 
-import { DraftGuardProvider, DraftNavigationGuard } from './DraftGuard'
+import { DraftGuardProvider, DraftNavigationGuard } from '../DraftGuard'
 
 function CommentBox() {
   const { draft, update } = useDraft('review-comment:7')

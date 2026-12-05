@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { render, screen } from '@/testing/test-utils'
 
-import { Markdown } from './Markdown'
+import { Markdown } from '../Markdown'
 
 describe('Markdown', () => {
   it('should drop raw HTML, images and non-web link targets', () => {

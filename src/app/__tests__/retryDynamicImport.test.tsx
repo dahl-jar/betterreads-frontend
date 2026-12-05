@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { retryDynamicImport } from './retryDynamicImport'
+import { retryDynamicImport } from '../retryDynamicImport'
 
 const RELOAD_GUARD_KEY = 'betterreads:chunk-reload'
 

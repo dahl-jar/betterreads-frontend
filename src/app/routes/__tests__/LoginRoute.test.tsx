@@ -11,7 +11,7 @@ import auth from '@/testing/mocks/auth.json'
 import { server } from '@/testing/msw-server'
 import { renderWithProviders, screen } from '@/testing/test-utils'
 
-import { LoginRoute } from './LoginRoute'
+import { LoginRoute } from '../LoginRoute'
 
 const API = 'http://localhost:8080/api/v1'
 
