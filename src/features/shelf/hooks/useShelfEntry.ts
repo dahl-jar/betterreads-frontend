@@ -48,10 +48,7 @@ export function useShelfEntry(
   }, [identity])
 
   useEffect(() => {
-    if (authStatus === 'loading') {
-      return
-    }
-    if (authStatus === 'anonymous') {
+    if (authStatus !== 'authenticated') {
       reportEntry(undefined)
       return
     }

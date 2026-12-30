@@ -1,9 +1,8 @@
 import { http, HttpResponse } from 'msw'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { useAuth } from '@/hooks/useAuth'
 import { setRefreshHandler } from '@/lib/api/client'
-import { clearAccessToken } from '@/lib/api/token'
 import { stubSignedIn, stubSignedOut } from '@/testing/authHandlers'
 import { holdResponse } from '@/testing/holdResponse'
 import auth from '@/testing/mocks/auth.json'
@@ -49,26 +48,15 @@ async function expectUnshelvedUntilLoaded(requested: () => boolean, release: () 
 }
 
 function SessionActions() {
-  const { login, logout } = useAuth()
+  const { logout } = useAuth()
   return (
-    <>
-      <button type="button" onClick={() => void logout()}>
-        Sign out test reader
-      </button>
-      <button
-        type="button"
-        onClick={() =>
-          void login({ identifier: 'otheruser', password: 'password', rememberMe: false })
-        }
-      >
-        Sign in test reader
-      </button>
-    </>
+    <button type="button" onClick={() => void logout()}>
+      Sign out test reader
+    </button>
   )
 }
 
 afterEach(() => {
-  clearAccessToken()
   setRefreshHandler(undefined)
 })
 
@@ -108,40 +96,30 @@ describe('ShelfControl', () => {
   })
 
   it("should clear the previous reader's entry after the session changes", async () => {
-    let currentReader = 'user'
-    let nextShelfRequested = false
+    stubReader([FAVORITE_READ_ENTRY])
+    const { onEntryChange } = renderReporting()
+    await waitFor(() => expect(onEntryChange).toHaveBeenLastCalledWith(FAVORITE_READ_ENTRY))
+    const tab = new BroadcastChannel('betterreads:session')
+    onTestFinished(() => tab.close())
+    const nextProfile = holdResponse()
     const nextShelf = holdResponse()
+    let nextShelfRequested = false
     server.use(
-      http.post(`${AUTH_BASE}/refresh`, () =>
-        HttpResponse.json({ data: { ...auth, accessToken: 'jwt' } }),
-      ),
-      http.post(`${AUTH_BASE}/logout`, () => new HttpResponse(null, { status: 204 })),
-      http.post(`${AUTH_BASE}/login`, () => {
-        currentReader = 'otheruser'
-        return HttpResponse.json({
-          data: {
-            ...auth,
-            accessToken: 'next-jwt',
-            user: { ...auth.user, username: currentReader, email: `${currentReader}@example.com` },
-          },
-        })
+      http.get(`${AUTH_BASE}/me`, async () => {
+        await nextProfile.held
+        return HttpResponse.json({ data: { ...auth.data, username: 'otheruser' } })
       }),
       http.get(SHELF_BASE, async () => {
-        if (currentReader === 'user') {
-          return HttpResponse.json({ data: [FAVORITE_READ_ENTRY] })
-        }
         nextShelfRequested = true
         await nextShelf.held
         return HttpResponse.json({ data: [] })
       }),
     )
-    const { user } = renderReporting()
-    await screen.findByRole('button', { name: /^read$/i })
-    await user.click(screen.getByRole('button', { name: /sign out test reader/i }))
-    await screen.findByRole('link', { name: 'Log in to track this book' })
 
-    await user.click(screen.getByRole('button', { name: /sign in test reader/i }))
+    tab.postMessage(null)
 
+    await waitFor(() => expect(onEntryChange).toHaveBeenLastCalledWith(undefined))
+    nextProfile.release()
     await expectUnshelvedUntilLoaded(() => nextShelfRequested, nextShelf.release)
   })
 

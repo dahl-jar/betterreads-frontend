@@ -1,84 +1,108 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 
 import { deleteAccount as deleteAccountRequest } from '@/features/auth/api/deleteAccount'
+import { getProfile } from '@/features/auth/api/getProfile'
 import { login as loginRequest } from '@/features/auth/api/login'
 import { logout as logoutRequest } from '@/features/auth/api/logout'
 import { refresh as refreshRequest } from '@/features/auth/api/refresh'
-import { type AuthResponse } from '@/features/auth/api/schemas'
+import { notifySessionChanged, subscribeToSessionChanges } from '@/features/auth/api/sessionChanges'
 import { AuthContext, type AuthStatus } from '@/hooks/useAuth'
-import { setRefreshHandler } from '@/lib/api/client'
-import { clearAccessToken, setAccessToken } from '@/lib/api/token'
+import {
+  advanceSessionVersion,
+  ApiError,
+  readSessionVersion,
+  setRefreshHandler,
+} from '@/lib/api/client'
 import { clearDrafts } from '@/lib/draftStore'
 import { type CurrentUser, type LoginInput } from '@/types/auth'
 
-/** Keeps the access token in memory and restores the session from the refresh cookie. */
-export function AuthProvider({ children }: { children: ReactNode }) {
+const UNAUTHORIZED = 401
+
+export function AuthProvider({ children }: { children: ReactNode }): React.JSX.Element {
   const [user, setUser] = useState<CurrentUser | undefined>(undefined)
   const [status, setStatus] = useState<AuthStatus>('loading')
 
-  const clearSession = useCallback(() => {
-    clearAccessToken()
-    setUser(undefined)
-    setStatus('anonymous')
-  }, [])
-
-  const establishSession = useCallback(({ accessToken, user: currentUser }: AuthResponse) => {
-    setAccessToken(accessToken)
-    setUser(currentUser)
-    setStatus('authenticated')
+  const showReader = useCallback((reader: CurrentUser | undefined) => {
+    setUser(reader)
+    setStatus(reader ? 'authenticated' : 'anonymous')
   }, [])
 
   useEffect(() => {
+    async function restore(): Promise<void> {
+      const version = readSessionVersion()
+      const reader = await getProfile().catch(() => undefined)
+      if (version === readSessionVersion()) {
+        showReader(reader)
+      }
+    }
+
     setRefreshHandler(async () => {
+      const version = readSessionVersion()
       try {
-        establishSession(await refreshRequest())
+        await refreshRequest()
       } catch (error: unknown) {
-        clearSession()
+        if (
+          version === readSessionVersion() &&
+          error instanceof ApiError &&
+          error.status === UNAUTHORIZED
+        ) {
+          showReader(undefined)
+        }
         throw error
       }
     })
-    return () => setRefreshHandler(undefined)
-  }, [clearSession, establishSession])
+    const unsubscribe = subscribeToSessionChanges(() => {
+      advanceSessionVersion()
+      setUser(undefined)
+      setStatus('loading')
+      void restore()
+    })
+    void restore()
 
-  useEffect(() => {
-    let active = true
-    refreshRequest()
-      .then((response) => {
-        if (active) {
-          establishSession(response)
-        }
-      })
-      .catch(() => {
-        if (active) {
-          clearSession()
-        }
-      })
     return () => {
-      active = false
+      unsubscribe()
+      setRefreshHandler(undefined)
+      advanceSessionVersion()
     }
-  }, [establishSession, clearSession])
+  }, [showReader])
 
   const login = useCallback(
     async (input: LoginInput) => {
-      establishSession(await loginRequest(input))
+      await loginRequest(input)
+      advanceSessionVersion()
+      notifySessionChanged()
+      const version = readSessionVersion()
+      try {
+        const reader = await getProfile()
+        if (version === readSessionVersion()) {
+          showReader(reader)
+        }
+      } catch (cause: unknown) {
+        if (version === readSessionVersion()) {
+          showReader(undefined)
+        }
+        throw new Error('Could not load profile', { cause })
+      }
     },
-    [establishSession],
+    [showReader],
   )
 
+  const endSession = useCallback(() => {
+    advanceSessionVersion()
+    clearDrafts()
+    showReader(undefined)
+    notifySessionChanged()
+  }, [showReader])
+
   const logout = useCallback(async () => {
-    try {
-      await logoutRequest()
-    } finally {
-      clearDrafts()
-      clearSession()
-    }
-  }, [clearSession])
+    await logoutRequest()
+    endSession()
+  }, [endSession])
 
   const deleteAccount = useCallback(async () => {
     await deleteAccountRequest()
-    clearDrafts()
-    clearSession()
-  }, [clearSession])
+    endSession()
+  }, [endSession])
 
   const value = useMemo(
     () => ({ user, status, login, logout, deleteAccount }),

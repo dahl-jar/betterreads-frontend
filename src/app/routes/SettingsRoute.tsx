@@ -27,7 +27,6 @@ export function SettingsRoute() {
           </h2>
           <dl className="divide-y divide-rule px-5">
             <SettingsRow term="Username" detail={`@${user.username}`} />
-            <SettingsRow term="Display name" detail={user.displayName ?? user.username} />
             <SettingsRow
               term="Email"
               detail={user.email}

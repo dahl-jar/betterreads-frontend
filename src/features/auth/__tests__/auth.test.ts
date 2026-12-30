@@ -1,58 +1,40 @@
 import { http, HttpResponse } from 'msw'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { clearAccessToken } from '@/lib/api/token'
-import auth from '@/testing/mocks/auth.json'
+import { ApiError, setRefreshHandler } from '@/lib/api/client'
 import { server } from '@/testing/msw-server'
 
-import { refresh } from '../api/refresh'
+import { login } from '../api/login'
 
-const BASE = 'http://localhost:8080/api/v1/auth'
+const LOGIN_URL = 'http://localhost:8080/api/v1/auth/login'
 
-function countRotations() {
-  const rotations = { count: 0 }
+function rejectLogin() {
   server.use(
-    http.post(`${BASE}/refresh`, () => {
-      rotations.count += 1
-      return HttpResponse.json({ data: { ...auth, accessToken: `jwt-${rotations.count}` } })
-    }),
+    http.post(LOGIN_URL, () =>
+      HttpResponse.json(
+        { detail: 'Invalid credentials' },
+        { status: 401, headers: { 'X-Request-Id': 'login-request' } },
+      ),
+    ),
   )
-  return rotations
 }
 
-afterEach(() => {
-  clearAccessToken()
-})
+afterEach(() => setRefreshHandler(undefined))
 
-describe('refresh', () => {
-  it('should share one rotation between concurrent calls and start a new one after it settles', async () => {
-    const rotations = countRotations()
+describe('login', () => {
+  it('should reject without refreshing when credentials are invalid', async () => {
+    rejectLogin()
+    const refresh = vi.fn(() => Promise.resolve())
+    setRefreshHandler(refresh)
 
-    const [first, second] = await Promise.all([refresh(), refresh()])
+    const result = login({ identifier: 'user', password: 'wrong', rememberMe: false })
 
-    expect(rotations.count).toBe(1)
-    expect(first.accessToken).toBe('jwt-1')
-    expect(second.accessToken).toBe('jwt-1')
-
-    const next = await refresh()
-
-    expect(rotations.count).toBe(2)
-    expect(next.accessToken).toBe('jwt-2')
-
-    let failures = 0
-    server.use(
-      http.post(`${BASE}/refresh`, () => {
-        failures += 1
-        if (failures === 1) {
-          return new HttpResponse(null, { status: 401 })
-        }
-        return HttpResponse.json({ data: { ...auth, accessToken: 'jwt-recovered' } })
-      }),
-    )
-
-    await expect(refresh()).rejects.toThrow()
-    const recovered = await refresh()
-
-    expect(recovered.accessToken).toBe('jwt-recovered')
+    await expect(result).rejects.toBeInstanceOf(ApiError)
+    await expect(result).rejects.toMatchObject({
+      status: 401,
+      message: 'Invalid credentials',
+      requestId: 'login-request',
+    })
+    expect(refresh).not.toHaveBeenCalled()
   })
 })

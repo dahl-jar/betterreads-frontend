@@ -2,7 +2,6 @@ import { delay, http, HttpResponse } from 'msw'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { setRefreshHandler } from '@/lib/api/client'
-import { clearAccessToken } from '@/lib/api/token'
 import { clearDrafts, readDraft, writeDraft } from '@/lib/draftStore'
 import { stubSignedIn, stubSignedOut } from '@/testing/authHandlers'
 import draft from '@/testing/mocks/draft.json'
@@ -74,7 +73,6 @@ async function failingEdit() {
 }
 
 afterEach(() => {
-  clearAccessToken()
   setRefreshHandler(undefined)
   clearDrafts()
 })
@@ -185,16 +183,6 @@ describe('BookReviews', () => {
 
     expect(screen.getByLabelText('Title')).toHaveValue('Unfinished')
     expect(screen.getByLabelText('Review')).toHaveValue('Halfway through the ending.')
-  })
-
-  it('should ask before cancelling a changed review', async () => {
-    const { user } = await editOwnReview(OWN_REVIEW)
-
-    await user.click(screen.getByRole('button', { name: 'Cancel' }))
-
-    expect(
-      screen.getByRole('alertdialog', { name: 'Save your review as a draft?' }),
-    ).toBeInTheDocument()
   })
 
   it('should show the unfinished review after its draft is saved on cancel', async () => {

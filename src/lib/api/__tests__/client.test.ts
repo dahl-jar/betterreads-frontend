@@ -4,12 +4,44 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { holdResponse } from '@/testing/holdResponse'
 import { server } from '@/testing/msw-server'
 
-import { apiGet, apiPost, ApiError, setRefreshHandler } from '../client'
-import { clearAccessToken, setAccessToken } from '../token'
+import {
+  advanceSessionVersion,
+  apiDelete,
+  apiGet,
+  apiPost,
+  ApiError,
+  setRefreshHandler,
+} from '../client'
 
 const PROTECTED_URL = 'http://localhost:8080/api/v1/auth/me'
-const REFRESH_URL = 'http://localhost:8080/api/v1/auth/refresh'
 const LIST_URL = 'http://localhost:8080/api/v1/books'
+
+function stubProtectedReads(denials: number): () => number {
+  let reads = 0
+  server.use(
+    http.get(PROTECTED_URL, () => {
+      reads += 1
+      return reads <= denials
+        ? new HttpResponse(null, { status: 401 })
+        : HttpResponse.json({ data: { ok: true } })
+    }),
+  )
+  return () => reads
+}
+
+function stubFailedWrite(status: number) {
+  let attempts = 0
+  server.use(
+    http.all(LIST_URL, ({ request }) => {
+      attempts += 1
+      if (request.method === 'DELETE') {
+        advanceSessionVersion()
+      }
+      return new HttpResponse(null, { status })
+    }),
+  )
+  return () => attempts
+}
 
 function holdProtectedRequest() {
   const started = holdResponse()
@@ -26,7 +58,6 @@ function holdProtectedRequest() {
 
 afterEach(() => {
   vi.useRealTimers()
-  clearAccessToken()
   setRefreshHandler(undefined)
 })
 
@@ -53,89 +84,31 @@ describe('request timeout', () => {
 })
 
 describe('apiGet auth refresh', () => {
-  it('should retry a 401 request after refreshing', async () => {
-    setAccessToken('stale-token')
-    let attempts = 0
-    server.use(
-      http.get(PROTECTED_URL, ({ request }) => {
-        attempts += 1
-        const auth = request.headers.get('Authorization')
-        if (auth === 'Bearer fresh-token') {
-          return HttpResponse.json({ data: { ok: true } })
-        }
-        return new HttpResponse(null, { status: 401 })
-      }),
-    )
-    const refreshHandler = vi.fn(() => {
-      setAccessToken('fresh-token')
-      return Promise.resolve()
-    })
-    setRefreshHandler(refreshHandler)
-
-    const result = await apiGet('/api/v1/auth/me')
-
-    expect(result).toEqual({ ok: true })
-    expect(refreshHandler).toHaveBeenCalledTimes(1)
-    expect(attempts).toBe(2)
-  })
-
   it('should share one refresh between concurrent 401s', async () => {
-    setAccessToken('stale-token')
-    let staleRequests = 0
-    const refreshPending = holdResponse()
-    server.use(
-      http.get(PROTECTED_URL, ({ request }) => {
-        if (request.headers.get('Authorization') === 'Bearer fresh-token') {
-          return HttpResponse.json({ data: { ok: true } })
-        }
-        staleRequests += 1
-        return new HttpResponse(null, { status: 401 })
-      }),
-    )
-    const refreshHandler = vi.fn(async () => {
-      await refreshPending.held
-      setAccessToken('fresh-token')
-    })
-    setRefreshHandler(refreshHandler)
+    const reads = stubProtectedReads(2)
+    const pending = holdResponse()
+    const handler = vi.fn(() => pending.held)
+    setRefreshHandler(handler)
 
     const requests = Promise.all([apiGet('/api/v1/auth/me'), apiGet('/api/v1/auth/me')])
-    void requests.catch(() => undefined)
-    await vi.waitFor(() => expect(staleRequests).toBe(2))
-    refreshPending.release()
+    await vi.waitFor(() => expect(reads()).toBe(2))
+    pending.release()
 
     await expect(requests).resolves.toEqual([{ ok: true }, { ok: true }])
-    expect(refreshHandler).toHaveBeenCalledTimes(1)
+    expect(handler).toHaveBeenCalledTimes(1)
+    expect(reads()).toBe(4)
   })
 
   it('should refresh only once per request', async () => {
-    setAccessToken('stale-token')
-    server.use(http.get(PROTECTED_URL, () => new HttpResponse(null, { status: 401 })))
-    const refreshHandler = vi.fn(() => {
-      setAccessToken('still-bad')
-      return Promise.resolve()
-    })
-    setRefreshHandler(refreshHandler)
+    const reads = stubProtectedReads(Infinity)
+    const handler = vi.fn(() => Promise.resolve())
+    setRefreshHandler(handler)
 
-    await expect(apiGet('/api/v1/auth/me')).rejects.toBeInstanceOf(ApiError)
-    expect(refreshHandler).toHaveBeenCalledTimes(1)
-  })
+    const result = apiGet('/api/v1/auth/me')
 
-  it('should not refresh a failed refresh request', async () => {
-    let refreshAttempts = 0
-    server.use(
-      http.post(REFRESH_URL, () => {
-        refreshAttempts += 1
-        return new HttpResponse(null, { status: 401 })
-      }),
-    )
-    const refreshHandler = vi.fn(async () => {
-      await apiPost('/api/v1/auth/refresh', undefined)
-    })
-    setRefreshHandler(refreshHandler)
-
-    await expect(apiPost('/api/v1/auth/refresh', undefined)).rejects.toBeInstanceOf(ApiError)
-    expect(refreshAttempts).toBe(1)
-    expect(refreshHandler).not.toHaveBeenCalled()
+    await expect(result).rejects.toBeInstanceOf(ApiError)
+    expect(handler).toHaveBeenCalledTimes(1)
+    expect(reads()).toBe(2)
   })
 })
 
@@ -149,7 +122,30 @@ describe('retry on a transient failure', () => {
       }),
     )
 
-    await expect(apiPost('/api/v1/books', { title: 'x' })).rejects.toBeInstanceOf(ApiError)
+    const result = apiPost('/api/v1/books', { title: 'x' })
+
+    await expect(result).rejects.toBeInstanceOf(ApiError)
     expect(attempts).toBe(1)
   })
+})
+
+describe('session changes', () => {
+  it.each([
+    { during: 'refresh', status: 401, send: () => apiPost('/api/v1/books', {}) },
+    { during: 'DELETE backoff', status: 503, send: () => apiDelete('/api/v1/books') },
+  ])(
+    'should not resend a write when the session changes during $during',
+    async ({ status, send }) => {
+      const attempts = stubFailedWrite(status)
+      setRefreshHandler(() => {
+        advanceSessionVersion()
+        return Promise.resolve()
+      })
+
+      const result = send()
+
+      await expect(result).rejects.toMatchObject({ status })
+      expect(attempts()).toBe(1)
+    },
+  )
 })

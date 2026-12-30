@@ -10,7 +10,6 @@ type RenderWithProvidersOptions = Omit<RenderOptions, 'wrapper'> & {
   route?: string
 }
 
-/** AuthProvider refreshes on mount, so register the startup handler before rendering. */
 export function renderWithProviders(
   ui: ReactElement,
   { route = '/', ...options }: RenderWithProvidersOptions = {},

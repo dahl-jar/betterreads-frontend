@@ -152,7 +152,7 @@ function CommentRow({ comment, postReply, canReply }: CommentRowProps) {
         ) : null}
       </div>
 
-      {replying ? (
+      {canReply && replying ? (
         <div className="mt-3 pl-11">
           <CommentForm
             draftKey={replyKey}
@@ -259,7 +259,6 @@ function CommentForm({ draftKey, placeholder, onSubmit, onCancel }: CommentFormP
   const [pending, setPending] = useState(false)
   const [failed, setFailed] = useState(false)
 
-  const name = user?.displayName ?? user?.username ?? 'You'
   const body = draft?.body ?? ''
   const written = hasDraftText(draft)
 
@@ -290,7 +289,7 @@ function CommentForm({ draftKey, placeholder, onSubmit, onCancel }: CommentFormP
 
   return (
     <div className="flex gap-3">
-      <Avatar name={name} url={user?.avatarUrl} size="sm" />
+      <Avatar name={user?.username ?? 'You'} size="sm" />
       <div className="min-w-0 flex-1">
         <textarea
           value={body}

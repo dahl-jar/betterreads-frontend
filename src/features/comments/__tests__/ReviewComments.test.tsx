@@ -2,7 +2,6 @@ import { http, HttpResponse } from 'msw'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { setRefreshHandler } from '@/lib/api/client'
-import { clearAccessToken } from '@/lib/api/token'
 import { clearDrafts } from '@/lib/draftStore'
 import { stubSignedIn, stubSignedOut } from '@/testing/authHandlers'
 import { server } from '@/testing/msw-server'
@@ -52,7 +51,6 @@ async function typeComment(user: User, text: string) {
 }
 
 afterEach(() => {
-  clearAccessToken()
   setRefreshHandler(undefined)
   clearDrafts()
 })

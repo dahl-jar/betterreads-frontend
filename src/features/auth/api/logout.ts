@@ -1,5 +1,5 @@
-import { apiPost } from '@/lib/api/client'
+import { apiPostIgnoringResponse } from '@/lib/api/client'
 
 export async function logout(): Promise<void> {
-  await apiPost('/api/v1/auth/logout', undefined)
+  await apiPostIgnoringResponse('/api/v1/auth/logout', undefined)
 }

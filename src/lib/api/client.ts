@@ -1,7 +1,5 @@
 import { z } from 'zod'
 
-import { getAccessToken } from './token'
-
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080'
 
 const REQUEST_ID_HEADER = 'X-Request-Id'
@@ -10,18 +8,11 @@ const DEFAULT_REQUEST_TIMEOUT_MS = 10_000
 
 const RETRY_BACKOFF_MS = [150, 400] as const
 
-export const MAX_ATTEMPTS = RETRY_BACKOFF_MS.length + 1
+const MAX_ATTEMPTS = RETRY_BACKOFF_MS.length + 1
 
 const IDEMPOTENT_METHODS = new Set(['GET', 'PUT', 'DELETE'])
 
 const RETRYABLE_STATUSES = new Set([502, 503, 504])
-
-const fieldErrorSchema = z.object({
-  field: z.string(),
-  message: z.string(),
-})
-
-type FieldError = z.infer<typeof fieldErrorSchema>
 
 const pageMetaSchema = z.object({
   total: z.number(),
@@ -31,7 +22,7 @@ const pageMetaSchema = z.object({
 
 type PageMeta = z.infer<typeof pageMetaSchema>
 
-export type Page<T> = {
+type Page<T> = {
   data: T
   meta: PageMeta
 }
@@ -59,28 +50,32 @@ function parseEnvelope(value: unknown): Envelope {
 export class ApiError extends Error {
   readonly status: number
   readonly requestId: string | undefined
-  readonly fieldErrors: FieldError[]
 
-  constructor(
-    status: number,
-    requestId: string | undefined,
-    message: string,
-    fieldErrors: FieldError[] = [],
-  ) {
+  constructor(status: number, requestId: string | undefined, message: string) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.requestId = requestId
-    this.fieldErrors = fieldErrors
   }
 }
 
 type RequestOptions = {
   signal?: AbortSignal
   retry?: boolean
+  refresh?: boolean
 }
 
 type RefreshHandler = () => Promise<void>
+
+let sessionVersion = 0
+
+export function readSessionVersion(): number {
+  return sessionVersion
+}
+
+export function advanceSessionVersion(): void {
+  sessionVersion += 1
+}
 
 let refreshHandler: RefreshHandler | undefined
 
@@ -93,18 +88,12 @@ function buildHeaders(method: string): Headers {
   if (method !== 'GET') {
     headers.set('Content-Type', 'application/json')
   }
-  const token = getAccessToken()
-  if (token !== undefined) {
-    headers.set('Authorization', `Bearer ${token}`)
-  }
   return headers
 }
 
-const AUTH_REFRESH_PATH = '/api/v1/auth/refresh'
-
 let inFlightRefresh: Promise<void> | undefined
 
-function refreshAccessToken(handler: RefreshHandler): Promise<void> {
+function shareRefresh(handler: RefreshHandler): Promise<void> {
   if (inFlightRefresh === undefined) {
     inFlightRefresh = handler().finally(() => {
       inFlightRefresh = undefined
@@ -141,6 +130,22 @@ function addDefaultTimeout(options: RequestOptions): TimedRequestOptions {
 
 type SuccessBody = 'envelope' | 'ignore'
 
+async function refreshForSession(version: number): Promise<boolean> {
+  const handler = refreshHandler
+  if (!handler || version !== readSessionVersion()) {
+    return false
+  }
+  try {
+    await shareRefresh(handler)
+  } catch (error: unknown) {
+    if (version === readSessionVersion()) {
+      throw error
+    }
+    return false
+  }
+  return true
+}
+
 async function request(
   path: string,
   method: string,
@@ -152,12 +157,16 @@ async function request(
   const { requestOptions, cleanup } = addDefaultTimeout(options)
 
   try {
-    let response = await sendWithRetry(path, method, requestOptions, serializedBody)
-
-    const handler = refreshHandler
-    if (response.status === 401 && handler !== undefined && path !== AUTH_REFRESH_PATH) {
-      await refreshAccessToken(handler)
-      response = await sendWithRetry(path, method, requestOptions, serializedBody)
+    const version = readSessionVersion()
+    const send = () => sendWithRetry(path, method, requestOptions, serializedBody, version)
+    let response = await send()
+    if (
+      response.status === 401 &&
+      options.refresh !== false &&
+      (await refreshForSession(version)) &&
+      version === readSessionVersion()
+    ) {
+      response = await send()
     }
 
     if (!response.ok) {
@@ -183,25 +192,14 @@ async function toApiError(path: string, response: Response): Promise<ApiError> {
   }
 
   const message = typeof problem.detail === 'string' ? problem.detail : fallback
-  return new ApiError(response.status, requestId, message, parseFieldErrors(problem.errors))
+  return new ApiError(response.status, requestId, message)
 }
 
 const problemSchema = z.object({
   detail: z.unknown().optional(),
-  errors: z.unknown().optional(),
 })
 
 type Problem = z.infer<typeof problemSchema>
-
-function parseFieldErrors(errors: unknown): FieldError[] {
-  if (!Array.isArray(errors)) {
-    return []
-  }
-  return errors.flatMap((error) => {
-    const result = fieldErrorSchema.safeParse(error)
-    return result.success ? [result.data] : []
-  })
-}
 
 async function readProblem(response: Response): Promise<Problem | undefined> {
   const contentType = response.headers.get('Content-Type') ?? ''
@@ -252,16 +250,12 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   })
 }
 
-/**
- * Retries GET, PUT, and DELETE after network errors or 502/503/504 responses.
- * POST is sent once to prevent duplicate writes, and so is any request
- * made with `retry: false`.
- */
 async function sendWithRetry(
   path: string,
   method: string,
   options: RequestOptions,
   serializedBody: string | undefined,
+  version: number,
 ): Promise<Response> {
   const retryable = isRetryable(method, options)
   let lastError: unknown
@@ -286,6 +280,9 @@ async function sendWithRetry(
     const backoff = RETRY_BACKOFF_MS[attempt]
     if (backoff !== undefined) {
       await sleep(backoff, options.signal)
+      if (version !== readSessionVersion()) {
+        break
+      }
     }
   }
 

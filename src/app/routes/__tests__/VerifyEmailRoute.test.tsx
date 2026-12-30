@@ -2,7 +2,6 @@ import { http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { setRefreshHandler } from '@/lib/api/client'
-import { clearAccessToken } from '@/lib/api/token'
 import { stubSignedOut } from '@/testing/authHandlers'
 import { server } from '@/testing/msw-server'
 import { renderWithProviders, screen, waitFor } from '@/testing/test-utils'
@@ -12,7 +11,6 @@ import { VerifyEmailRoute } from '../VerifyEmailRoute'
 const BASE = 'http://localhost:8080/api/v1/auth'
 
 afterEach(() => {
-  clearAccessToken()
   setRefreshHandler(undefined)
 })
 

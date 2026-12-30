@@ -2,7 +2,6 @@ import { http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setRefreshHandler } from '@/lib/api/client'
-import { clearAccessToken } from '@/lib/api/token'
 import { stubSignedIn } from '@/testing/authHandlers'
 import { server } from '@/testing/msw-server'
 import { CURRENT_PASSWORD, NEW_PASSWORD } from '@/testing/passwords'
@@ -47,7 +46,6 @@ function recordChange() {
 beforeEach(stubSignedIn)
 
 afterEach(() => {
-  clearAccessToken()
   setRefreshHandler(undefined)
 })
 

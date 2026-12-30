@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setRefreshHandler } from '@/lib/api/client'
-import { clearAccessToken } from '@/lib/api/token'
 import { stubSignedOut } from '@/testing/authHandlers'
 import { renderWithProviders, screen } from '@/testing/test-utils'
 
@@ -13,7 +12,6 @@ async function openDialog(user: ReturnType<typeof renderWithProviders>['user']) 
 }
 
 afterEach(() => {
-  clearAccessToken()
   setRefreshHandler(undefined)
 })
 

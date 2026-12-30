@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { AuthProvider } from '@/app/components/AuthProvider'
 import { useDraft } from '@/hooks/useDraft'
 import { setRefreshHandler } from '@/lib/api/client'
-import { clearAccessToken } from '@/lib/api/token'
 import { clearDrafts } from '@/lib/draftStore'
 import { stubSignedIn } from '@/testing/authHandlers'
 
@@ -69,7 +68,6 @@ function reload() {
 }
 
 afterEach(() => {
-  clearAccessToken()
   setRefreshHandler(undefined)
   clearDrafts()
 })
