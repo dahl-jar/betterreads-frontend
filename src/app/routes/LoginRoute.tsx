@@ -1,19 +1,25 @@
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Navigate, useLocation } from 'react-router-dom'
 
 import { AuthLayout } from '@/app/components/AuthLayout'
 import { LoginForm } from '@/features/auth/components/LoginForm'
+import { useAuth } from '@/hooks/useAuth'
 import { returnPathOf } from '@/lib/returnPath'
 
 export function LoginRoute() {
-  const navigate = useNavigate()
+  const { status } = useAuth()
   const location = useLocation()
+
+  if (status === 'authenticated') {
+    return <Navigate to={returnPathOf(location.state)} replace />
+  }
+
   return (
     <AuthLayout
       title="Welcome back"
       backdrop
       footer={{ prompt: 'New here?', linkLabel: 'Create an account', to: '/register' }}
     >
-      <LoginForm onSuccess={() => void navigate(returnPathOf(location.state), { replace: true })} />
+      <LoginForm />
     </AuthLayout>
   )
 }

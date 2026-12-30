@@ -33,15 +33,28 @@ export function AuthProvider({ children }: { children: ReactNode }): React.JSX.E
     setStatus('loading')
   }, [])
 
-  useEffect(() => {
-    async function restore(): Promise<void> {
-      const version = readSessionVersion()
-      const reader = await getProfile().catch(() => undefined)
-      if (version === readSessionVersion()) {
-        showReader(reader)
-      }
-    }
+  const restore = useCallback(() => {
+    const version = readSessionVersion()
+    void getProfile()
+      .catch(() => undefined)
+      .then((reader) => {
+        if (version === readSessionVersion()) {
+          showReader(reader)
+        }
+      })
+  }, [showReader])
 
+  const reloadSession = useCallback(() => {
+    startSession()
+    restore()
+  }, [restore, startSession])
+
+  const recheckSession = useCallback(() => {
+    reloadSession()
+    notifySessionChanged()
+  }, [reloadSession])
+
+  useEffect(() => {
     setRefreshHandler(async () => {
       const version = readSessionVersion()
       try {
@@ -57,18 +70,15 @@ export function AuthProvider({ children }: { children: ReactNode }): React.JSX.E
         throw error
       }
     })
-    const unsubscribe = subscribeToSessionChanges(() => {
-      startSession()
-      void restore()
-    })
-    void restore()
+    const unsubscribe = subscribeToSessionChanges(reloadSession)
+    restore()
 
     return () => {
       unsubscribe()
       setRefreshHandler(undefined)
       advanceSessionVersion()
     }
-  }, [showReader, startSession])
+  }, [reloadSession, restore, showReader])
 
   const login = useCallback(
     async (input: LoginInput) => {
@@ -109,8 +119,8 @@ export function AuthProvider({ children }: { children: ReactNode }): React.JSX.E
   }, [endSession])
 
   const value = useMemo(
-    () => ({ user, status, login, logout, deleteAccount }),
-    [user, status, login, logout, deleteAccount],
+    () => ({ user, status, login, logout, deleteAccount, recheckSession }),
+    [user, status, login, logout, deleteAccount, recheckSession],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

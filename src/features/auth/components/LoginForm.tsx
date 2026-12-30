@@ -58,11 +58,7 @@ const loginFormSchema = z.object({
 
 type LoginFormValues = z.infer<typeof loginFormSchema>
 
-type LoginFormProps = {
-  onSuccess: () => void
-}
-
-export function LoginForm({ onSuccess }: LoginFormProps) {
+export function LoginForm() {
   const { login } = useAuth()
   const returnState = keptLoginState(useLocation().state)
   const [failure, setFailure] = useState<LoginFailure>()
@@ -76,7 +72,6 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
       setFailure(loginFailure(error))
       throw error
     })
-    onSuccess()
   }
 
   return (

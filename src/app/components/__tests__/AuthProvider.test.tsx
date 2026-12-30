@@ -12,6 +12,7 @@ import { holdResponse } from '@/testing/holdResponse'
 import auth from '@/testing/mocks/auth.json'
 import draft from '@/testing/mocks/draft.json'
 import { server } from '@/testing/msw-server'
+import { openTab } from '@/testing/openTab'
 
 import { AuthProvider } from '../AuthProvider'
 
@@ -132,13 +133,6 @@ function holdFailedProfile() {
   )
   onTestFinished(response.release)
   return response
-}
-
-function openTab() {
-  const tab = new BroadcastChannel('betterreads:session')
-  tab.onmessage = vi.fn()
-  onTestFinished(() => tab.close())
-  return tab
 }
 
 afterEach(() => {
