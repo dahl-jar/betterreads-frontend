@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { http, HttpResponse } from 'msw'
+import { delay, http, HttpResponse } from 'msw'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
@@ -21,13 +21,14 @@ const SHELF = '/api/v1/shelf'
 const OTHER_READER = { ...auth.data, username: 'other', email: 'other@example.com' }
 const INPUT = { identifier: 'other', password: 'password', rememberMe: false }
 const DRAFT_KEY = 'review-comment:7'
+const SETTLE_MS = 50
 
 function Probe({
   onError,
 }: {
   onError: ((error: unknown) => void) | undefined
 }): React.JSX.Element {
-  const { user, status, login, logout, deleteAccount } = useAuth()
+  const { user, status, login, logout, deleteAccount, recheckSession } = useAuth()
   const [result, setResult] = useState('idle')
   const settle = (action: Promise<unknown>) => {
     void action.then(
@@ -46,6 +47,7 @@ function Probe({
       <button onClick={() => settle(login(INPUT))}>login</button>
       <button onClick={() => settle(logout())}>logout</button>
       <button onClick={() => settle(deleteAccount())}>delete account</button>
+      <button onClick={() => settle(recheckSession())}>recheck</button>
       <button onClick={() => settle(apiGet(SHELF))}>load protected</button>
     </div>
   )
@@ -122,6 +124,32 @@ function holdStartup() {
   return { started: started.held, release: response.release }
 }
 
+async function deliverStartup(startup: { release: () => void }): Promise<void> {
+  await act(async () => {
+    const delivered = holdResponse()
+    server.events.on('response:mocked', delivered.release)
+    startup.release()
+    await delivered.held
+    server.events.removeListener('response:mocked', delivered.release)
+  })
+}
+
+function holdFailedLogin() {
+  const response = holdResponse()
+  server.use(
+    http.post(`${BASE}/login`, async () => {
+      await response.held
+      return new HttpResponse(null, { status: 401 })
+    }),
+  )
+  onTestFinished(response.release)
+  return response
+}
+
+function stubProfileOutage() {
+  server.use(http.get(`${BASE}/me`, () => new HttpResponse(null, { status: 500 })))
+}
+
 function holdFailedProfile() {
   const response = holdResponse()
   server.use(
@@ -174,13 +202,47 @@ describe('AuthProvider', () => {
     stubOtherReader()
 
     await clickAndWait('login', 'resolved')
-    await act(async () => {
-      const delivered = holdResponse()
-      server.events.on('response:mocked', delivered.release)
-      startup.release()
-      await delivered.held
-      server.events.removeListener('response:mocked', delivered.release)
-    })
+    await deliverStartup(startup)
+
+    await expectReader('other')
+  })
+
+  it('should ignore a late startup profile after the session ends', async () => {
+    const startup = holdStartup()
+    await startup.started
+    stubSignedOut()
+
+    await clickAndWait('recheck', 'resolved')
+    await deliverStartup(startup)
+
+    await expectReader('none')
+  })
+
+  it('should show the reader when a recheck succeeds after a failed startup', async () => {
+    stubProfileOutage()
+    renderWithAuth()
+    await expectReader('none')
+    stubSignedIn()
+
+    await clickAndWait('recheck', 'resolved')
+
+    await expectReader('user')
+  })
+
+  it("should keep another tab's sign-in when login fails", async () => {
+    const startup = holdStartup()
+    onTestFinished(startup.release)
+    await startup.started
+    const login = holdFailedLogin()
+    await userEvent.click(screen.getByRole('button', { name: 'login' }))
+    stubOtherReader()
+    openTab().postMessage(null)
+    await expectReader('other')
+    stubProfileOutage()
+
+    login.release()
+    await screen.findByText('rejected')
+    await act(() => delay(SETTLE_MS))
 
     await expectReader('other')
   })

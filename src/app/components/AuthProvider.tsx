@@ -56,9 +56,13 @@ export function AuthProvider({ children }: { children: ReactNode }): React.JSX.E
   const recheckSession = useCallback(async () => {
     const version = readSessionVersion()
     try {
-      await getProfile()
+      const reader = await getProfile()
+      if (version === readSessionVersion()) {
+        showReader(reader)
+      }
     } catch (error: unknown) {
       if (version === readSessionVersion() && isUnauthorized(error)) {
+        advanceSessionVersion()
         showReader(undefined)
         notifySessionChanged()
       }
@@ -90,10 +94,11 @@ export function AuthProvider({ children }: { children: ReactNode }): React.JSX.E
   const login = useCallback(
     async (input: LoginInput) => {
       advanceSessionVersion()
+      const loginVersion = readSessionVersion()
       try {
         await loginRequest(input)
       } catch (error: unknown) {
-        if (status === 'loading') {
+        if (status === 'loading' && loginVersion === readSessionVersion()) {
           restore()
         }
         throw error
