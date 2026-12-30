@@ -89,8 +89,8 @@ function reviewsReducer(state: ReviewsState, action: ReviewsAction): ReviewsStat
 
 /** Keeps public reviews available when the own-review lookup fails. */
 export function useBookReviews(bookKey: string, onReviewChange?: () => void): BookReviews {
-  const { status: authStatus } = useAuth()
-  const signedIn = authStatus === 'authenticated'
+  const { user } = useAuth()
+  const reader = user?.username
   const [state, dispatch] = useReducer(reviewsReducer, INITIAL_STATE)
   const loadedBookKey = useRef<string | undefined>(undefined)
 
@@ -98,9 +98,9 @@ export function useBookReviews(bookKey: string, onReviewChange?: () => void): Bo
     const controller = new AbortController()
     const preservePublicReviews = loadedBookKey.current === bookKey
     loadedBookKey.current = bookKey
-    dispatch({ type: 'loading', ownReviewPending: signedIn, preservePublicReviews })
+    dispatch({ type: 'loading', ownReviewPending: reader !== undefined, preservePublicReviews })
 
-    const ownReview: Promise<OwnReview> = signedIn
+    const ownReview: Promise<OwnReview> = reader
       ? findMyReviewForBook(bookKey, controller.signal)
           .then((review) => ({ review, known: true }))
           .catch((error: unknown) => {
@@ -131,7 +131,7 @@ export function useBookReviews(bookKey: string, onReviewChange?: () => void): Bo
       })
 
     return () => controller.abort()
-  }, [bookKey, signedIn])
+  }, [bookKey, reader])
 
   const save = useCallback(
     async (input: UpsertReviewInput) => {

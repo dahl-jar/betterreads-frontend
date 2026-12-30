@@ -140,6 +140,15 @@ describe('BookReviews', () => {
     )
   })
 
+  it('should close the editor when the reader changes', async () => {
+    await editOwnReview(OWN_REVIEW)
+    stubReader([])
+
+    await switchReader()
+
+    expect(screen.queryByLabelText('Title')).toBeNull()
+  })
+
   it('should save the edited text with the saved rating', async () => {
     const { user, sent } = await editOwnReview({ ...OWN_REVIEW, title: 'A desert epic, twice' })
 

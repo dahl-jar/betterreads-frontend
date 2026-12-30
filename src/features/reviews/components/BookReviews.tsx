@@ -10,7 +10,6 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/hooks/useAuth'
 import { useDraft } from '@/hooks/useDraft'
 import { useDraftGuard } from '@/hooks/useDraftGuard'
-import { readSessionVersion } from '@/lib/api/client'
 import { commentCountLabel } from '@/lib/commentCountLabel'
 import { reviewDraftKey } from '@/lib/draftKeys'
 import { type Draft, hasDraftText } from '@/lib/draftStore'
@@ -81,6 +80,7 @@ export function BookReviews({
         ) : null}
         {status === 'success' ? (
           <ReviewList
+            key={user?.username}
             book={book}
             reviews={reviews}
             myReview={myReview}
@@ -142,16 +142,13 @@ function ReviewList({
   }
 
   async function run(action: ReviewAction, request: () => Promise<void>): Promise<boolean> {
-    const version = readSessionVersion()
     setPending(true)
     setFailedAction(undefined)
     try {
       await request()
-      return version === readSessionVersion()
+      return true
     } catch {
-      if (version === readSessionVersion()) {
-        setFailedAction(action)
-      }
+      setFailedAction(action)
       return false
     } finally {
       setPending(false)
