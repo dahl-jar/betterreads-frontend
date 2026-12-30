@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, useLocation } from 'react-router-dom'
 import { z } from 'zod'
@@ -12,9 +12,43 @@ import { keptLoginState } from '@/lib/returnPath'
 import { AuthForm } from './AuthForm'
 import { TextField } from './TextField'
 
+const UNAUTHORIZED = 401
 const FORBIDDEN = 403
+const TOO_MANY_REQUESTS = 429
 
 const UNVERIFIED_DETAIL = 'Verify your email to log in'
+
+type LoginFailure = 'credentials' | 'unverified' | 'throttled' | 'unavailable'
+
+const LOGIN_MESSAGES: Record<LoginFailure, ReactNode> = {
+  credentials: 'Email, username, or password is incorrect. Try again.',
+  unverified: (
+    <>
+      Verify your email to log in.{' '}
+      <Link to="/verify-email" className="font-semibold text-brand">
+        Send a new verification email
+      </Link>
+    </>
+  ),
+  throttled: 'Too many attempts. Try again in a moment.',
+  unavailable: 'Could not log in. Try again.',
+}
+
+function loginFailure(error: unknown): LoginFailure {
+  if (!(error instanceof ApiError)) {
+    return 'unavailable'
+  }
+  if (error.status === UNAUTHORIZED) {
+    return 'credentials'
+  }
+  if (error.status === FORBIDDEN && error.message === UNVERIFIED_DETAIL) {
+    return 'unverified'
+  }
+  if (error.status === TOO_MANY_REQUESTS) {
+    return 'throttled'
+  }
+  return 'unavailable'
+}
 
 const loginFormSchema = z.object({
   identifier: z.string().min(1, 'Email or username is required'),
@@ -31,7 +65,7 @@ type LoginFormProps = {
 export function LoginForm({ onSuccess }: LoginFormProps) {
   const { login } = useAuth()
   const returnState = keptLoginState(useLocation().state)
-  const [unverified, setUnverified] = useState(false)
+  const [failure, setFailure] = useState<LoginFailure>()
   const form = useForm<LoginFormValues>({
     resolver: zodResolver(loginFormSchema),
     defaultValues: { identifier: '', password: '', rememberMe: true },
@@ -39,11 +73,7 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
 
   const onSubmit = async (values: LoginFormValues) => {
     await login(values).catch((error: unknown) => {
-      setUnverified(
-        error instanceof ApiError &&
-          error.status === FORBIDDEN &&
-          error.message === UNVERIFIED_DETAIL,
-      )
+      setFailure(loginFailure(error))
       throw error
     })
     onSuccess()
@@ -53,18 +83,7 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
     <AuthForm
       form={form}
       onSubmit={onSubmit}
-      errorMessage={
-        unverified ? (
-          <>
-            Verify your email to log in.{' '}
-            <Link to="/verify-email" className="font-semibold text-brand">
-              Send a new verification email
-            </Link>
-          </>
-        ) : (
-          'Email, username, or password is incorrect. Try again.'
-        )
-      }
+      errorMessage={failure ? LOGIN_MESSAGES[failure] : undefined}
     >
       <TextField<LoginFormValues>
         name="identifier"

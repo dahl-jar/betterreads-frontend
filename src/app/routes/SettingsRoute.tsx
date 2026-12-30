@@ -27,7 +27,6 @@ export function SettingsRoute() {
           </h2>
           <dl className="divide-y divide-rule px-5">
             <SettingsRow term="Username" detail={`@${user.username}`} />
-            <SettingsRow term="Display name" detail={user.displayName ?? user.username} />
             <SettingsRow
               term="Email"
               detail={user.email}
@@ -91,7 +90,7 @@ function SettingsRow({
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-4">
-      <div className="min-w-0">
+      <div className="min-w-0 wrap-anywhere">
         <dt className="text-sm font-semibold text-fg">{term}</dt>
         <dd className="mt-0.5 text-sm text-fg-2">{detail}</dd>
       </div>

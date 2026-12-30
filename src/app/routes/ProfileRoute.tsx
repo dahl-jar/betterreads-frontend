@@ -37,14 +37,12 @@ function ProfileContent() {
     return null
   }
 
-  const name = user.displayName ?? user.username
-
   return (
     <>
       <div className="flex flex-wrap items-center gap-5">
-        <Avatar name={name} url={user.avatarUrl} size="xl" />
-        <div className="min-w-0 flex-1">
-          <h1 className="font-title text-3xl text-fg">{name}</h1>
+        <Avatar name={user.username} size="xl" />
+        <div className="min-w-0 flex-1 wrap-anywhere">
+          <h1 className="font-title text-3xl text-fg">{user.username}</h1>
           <p className="mt-1 text-fg-2">
             @{user.username}
             {status === 'success' ? ` · ${entries.length} ${bookNoun(entries.length)}` : null}

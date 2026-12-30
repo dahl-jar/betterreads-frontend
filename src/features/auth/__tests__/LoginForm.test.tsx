@@ -2,9 +2,7 @@ import { http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setRefreshHandler } from '@/lib/api/client'
-import { clearAccessToken } from '@/lib/api/token'
-import { stubSignedOut } from '@/testing/authHandlers'
-import auth from '@/testing/mocks/auth.json'
+import { SESSION_REPLY, stubSignedIn, stubSignedOut } from '@/testing/authHandlers'
 import { server } from '@/testing/msw-server'
 import { renderWithProviders, screen, waitFor } from '@/testing/test-utils'
 
@@ -14,7 +12,7 @@ const BASE = 'http://localhost:8080/api/v1/auth'
 
 const CREDENTIALS = { identifier: 'user@example.com', password: 'opensesame' }
 
-const VERIFY_MESSAGE = 'Verify your email to log in.'
+const VERIFY_MESSAGE = 'Verify your email to log in. Send a new verification email'
 
 const VERIFY_LINK = { name: /send a new verification email/i }
 
@@ -31,7 +29,7 @@ async function submit(user: ReturnType<typeof renderWithProviders>['user']) {
 }
 
 async function expectAlert(text: string) {
-  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(text))
+  await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(text))
 }
 
 function captureLoginBody(): () => unknown {
@@ -39,46 +37,94 @@ function captureLoginBody(): () => unknown {
   server.use(
     http.post(`${BASE}/login`, async ({ request }) => {
       loginBody = await request.json()
-      return HttpResponse.json({ data: { ...auth, accessToken: 'jwt-1' } })
+      stubSignedIn()
+      return HttpResponse.json(SESSION_REPLY)
     }),
   )
   return () => loginBody
 }
 
-function unverifiedProblem() {
+const UNAVAILABLE = 'Could not log in. Try again.'
+
+const TITLES: Record<number, string> = {
+  401: 'Unauthorized',
+  403: 'Forbidden',
+  429: 'Too Many Requests',
+}
+
+function loginProblem(status: number, detail: string): Response {
+  const headers = new Headers({ 'Content-Type': 'application/problem+json' })
+  if (status === 429) {
+    headers.set('Retry-After', '6')
+  }
   return HttpResponse.json(
-    { detail: 'Verify your email to log in' },
-    { status: 403, headers: { 'Content-Type': 'application/problem+json' } },
+    { type: 'about:blank', title: TITLES[status], status, detail },
+    { status, headers },
   )
 }
 
 afterEach(() => {
-  clearAccessToken()
   setRefreshHandler(undefined)
 })
 
 beforeEach(stubSignedOut)
 
 describe('LoginForm', () => {
-  it('should turn Remember me off when the box is unticked', async () => {
+  it.each([
+    { state: 'ticked', remember: true },
+    { state: 'unticked', remember: false },
+  ])('should send remember=$remember when the box is $state', async ({ remember }) => {
     const loginBody = captureLoginBody()
     const { user, onSuccess } = renderForm()
 
-    await user.click(screen.getByRole('checkbox', { name: /remember me/i }))
+    if (!remember) {
+      await user.click(screen.getByRole('checkbox', { name: /remember me/i }))
+    }
     await submit(user)
 
     await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1))
-    expect(loginBody()).toEqual({ ...CREDENTIALS, rememberMe: false })
+    expect(loginBody()).toEqual({ ...CREDENTIALS, remember })
   })
 
   it('should ask the reader to verify their email when the account is unverified', async () => {
-    server.use(http.post(`${BASE}/login`, unverifiedProblem))
+    server.use(http.post(`${BASE}/login`, () => loginProblem(403, 'Verify your email to log in')))
     const { user, onSuccess } = renderForm()
 
     await submit(user)
 
     await expectAlert(VERIFY_MESSAGE)
     expect(screen.getByRole('link', VERIFY_LINK)).toHaveAttribute('href', '/verify-email')
+    expect(onSuccess).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    {
+      reason: 'credentials are invalid',
+      response: () => loginProblem(401, 'Invalid credentials'),
+      message: 'Email, username, or password is incorrect. Try again.',
+    },
+    {
+      reason: 'the origin is refused',
+      response: () => loginProblem(403, 'Origin refused'),
+      message: UNAVAILABLE,
+    },
+    {
+      reason: 'attempts are throttled',
+      response: () => loginProblem(429, 'Too many attempts'),
+      message: 'Too many attempts. Try again in a moment.',
+    },
+    {
+      reason: 'the network fails',
+      response: () => HttpResponse.error(),
+      message: UNAVAILABLE,
+    },
+  ])('should show the login message when $reason', async ({ response, message }) => {
+    server.use(http.post(`${BASE}/login`, response))
+    const { user, onSuccess } = renderForm()
+
+    await submit(user)
+
+    await expectAlert(message)
     expect(onSuccess).not.toHaveBeenCalled()
   })
 })

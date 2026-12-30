@@ -1,58 +1,74 @@
 import { http, HttpResponse } from 'msw'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { clearAccessToken } from '@/lib/api/token'
-import auth from '@/testing/mocks/auth.json'
+import { ApiError, setRefreshHandler } from '@/lib/api/client'
+import { SESSION_REPLY } from '@/testing/authHandlers'
+import { holdResponse } from '@/testing/holdResponse'
 import { server } from '@/testing/msw-server'
 
-import { refresh } from '../api/refresh'
+import { login } from '../api/login'
+import { refresh as refreshSession } from '../api/refresh'
 
-const BASE = 'http://localhost:8080/api/v1/auth'
+const LOGIN_URL = 'http://localhost:8080/api/v1/auth/login'
 
-function countRotations() {
-  const rotations = { count: 0 }
+function rejectLogin() {
   server.use(
-    http.post(`${BASE}/refresh`, () => {
-      rotations.count += 1
-      return HttpResponse.json({ data: { ...auth, accessToken: `jwt-${rotations.count}` } })
-    }),
+    http.post(LOGIN_URL, () =>
+      HttpResponse.json(
+        { detail: 'Invalid credentials' },
+        { status: 401, headers: { 'X-Request-Id': 'login-request' } },
+      ),
+    ),
   )
-  return rotations
 }
 
-afterEach(() => {
-  clearAccessToken()
-})
+function holdRefresh() {
+  const started = holdResponse()
+  const response = holdResponse()
+  const send = vi
+    .fn()
+    .mockImplementationOnce(async () => {
+      started.release()
+      await response.held
+      return HttpResponse.json(SESSION_REPLY)
+    })
+    .mockResolvedValue(HttpResponse.json(SESSION_REPLY))
+  vi.stubGlobal('fetch', send)
+  return { started: started.held, release: response.release, send }
+}
 
-describe('refresh', () => {
-  it('should share one rotation between concurrent calls and start a new one after it settles', async () => {
-    const rotations = countRotations()
+afterEach(() => setRefreshHandler(undefined))
 
-    const [first, second] = await Promise.all([refresh(), refresh()])
+describe('login', () => {
+  it('should wait for refresh before sending login', async () => {
+    const refresh = holdRefresh()
+    const pending = refreshSession()
+    await refresh.started
 
-    expect(rotations.count).toBe(1)
-    expect(first.accessToken).toBe('jwt-1')
-    expect(second.accessToken).toBe('jwt-1')
+    const signingIn = login({ identifier: 'user', password: 'password', rememberMe: true })
+    await Promise.resolve()
+    const sent = refresh.send.mock.calls.length
+    refresh.release()
+    await Promise.all([pending, signingIn])
 
-    const next = await refresh()
+    expect(sent).toBe(1)
+    expect(refresh.send).toHaveBeenCalledTimes(2)
+    expect(refresh.send).toHaveBeenLastCalledWith(LOGIN_URL, expect.anything())
+  })
 
-    expect(rotations.count).toBe(2)
-    expect(next.accessToken).toBe('jwt-2')
+  it('should reject without refreshing when credentials are invalid', async () => {
+    rejectLogin()
+    const refresh = vi.fn(() => Promise.resolve())
+    setRefreshHandler(refresh)
 
-    let failures = 0
-    server.use(
-      http.post(`${BASE}/refresh`, () => {
-        failures += 1
-        if (failures === 1) {
-          return new HttpResponse(null, { status: 401 })
-        }
-        return HttpResponse.json({ data: { ...auth, accessToken: 'jwt-recovered' } })
-      }),
-    )
+    const result = login({ identifier: 'user', password: 'wrong', rememberMe: false })
 
-    await expect(refresh()).rejects.toThrow()
-    const recovered = await refresh()
-
-    expect(recovered.accessToken).toBe('jwt-recovered')
+    await expect(result).rejects.toBeInstanceOf(ApiError)
+    await expect(result).rejects.toMatchObject({
+      status: 401,
+      message: 'Invalid credentials',
+      requestId: 'login-request',
+    })
+    expect(refresh).not.toHaveBeenCalled()
   })
 })

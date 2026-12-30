@@ -1,17 +1,9 @@
-import { apiPost } from '@/lib/api/client'
+import { apiPostIgnoringResponse } from '@/lib/api/client'
 
-import { type AuthResponse, parseAuthResponse } from './schemas'
+import { withSessionLock } from './sessionLock'
 
-let inFlightRefresh: Promise<AuthResponse> | undefined
-
-/** Rotates the refresh cookie while sharing concurrent rotations. */
-export async function refresh(): Promise<AuthResponse> {
-  if (inFlightRefresh === undefined) {
-    inFlightRefresh = apiPost('/api/v1/auth/refresh', undefined)
-      .then(parseAuthResponse)
-      .finally(() => {
-        inFlightRefresh = undefined
-      })
-  }
-  return inFlightRefresh
+export function refresh(): Promise<void> {
+  return withSessionLock(() =>
+    apiPostIgnoringResponse('/api/v1/auth/refresh', undefined, { refresh: false }),
+  )
 }

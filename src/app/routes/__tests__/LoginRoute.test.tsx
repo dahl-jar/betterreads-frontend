@@ -1,27 +1,20 @@
-import { http, HttpResponse } from 'msw'
 import { Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { AuthenticatedPage } from '@/app/components/AuthenticatedPage'
 import { setRefreshHandler } from '@/lib/api/client'
-import { clearAccessToken } from '@/lib/api/token'
-import { stubSignedOut } from '@/testing/authHandlers'
+import { stubLogin, stubSignedOut } from '@/testing/authHandlers'
 import { CurrentLocation } from '@/testing/CurrentLocation'
-import auth from '@/testing/mocks/auth.json'
-import { server } from '@/testing/msw-server'
 import { renderWithProviders, screen } from '@/testing/test-utils'
 
 import { LoginRoute } from '../LoginRoute'
 
-const API = 'http://localhost:8080/api/v1'
-
 beforeEach(() => {
   stubSignedOut()
-  server.use(http.post(`${API}/auth/login`, () => HttpResponse.json({ data: auth })))
+  stubLogin()
 })
 
 afterEach(() => {
-  clearAccessToken()
   setRefreshHandler(undefined)
 })
 

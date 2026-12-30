@@ -2,7 +2,6 @@ import { http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { setRefreshHandler } from '@/lib/api/client'
-import { clearAccessToken } from '@/lib/api/token'
 import { stubSignedOut } from '@/testing/authHandlers'
 import { server } from '@/testing/msw-server'
 import { renderWithProviders, screen } from '@/testing/test-utils'
@@ -40,7 +39,6 @@ async function submitForm(overrides: Partial<typeof VALID_FORM> = {}) {
 }
 
 afterEach(() => {
-  clearAccessToken()
   setRefreshHandler(undefined)
 })
 

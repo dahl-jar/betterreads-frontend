@@ -34,7 +34,7 @@ export function PrivacyRoute() {
           heading: 'Cookies',
           body: (
             <>
-              One cookie keeps you signed in. See the{' '}
+              Two cookies keep you signed in. See the{' '}
               <Link to="/cookies" className="font-semibold text-brand underline underline-offset-2">
                 cookie policy
               </Link>

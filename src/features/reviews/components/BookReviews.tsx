@@ -80,6 +80,7 @@ export function BookReviews({
         ) : null}
         {status === 'success' ? (
           <ReviewList
+            key={user?.username}
             book={book}
             reviews={reviews}
             myReview={myReview}
@@ -247,7 +248,6 @@ function ReviewList({
             <ReviewItem
               key={myReview.id}
               review={myReview}
-              avatarUrl={reader?.avatarUrl}
               ownActions={
                 <p className="mt-3 flex gap-4 text-sm font-semibold">
                   <button
@@ -321,13 +321,11 @@ function UnfinishedReview({ draft, disabled, onContinue, onDiscard }: Unfinished
 }
 
 function ReaderHeading({ reader, caption }: { reader: CurrentUser; caption: string }) {
-  const name = reader.displayName ?? reader.username
-
   return (
     <div className="flex items-center gap-3">
-      <Avatar name={name} url={reader.avatarUrl} />
-      <div className="leading-tight">
-        <p className="text-sm font-semibold text-fg">{name}</p>
+      <Avatar name={reader.username} />
+      <div className="min-w-0 leading-tight wrap-anywhere">
+        <p className="text-sm font-semibold text-fg">{reader.username}</p>
         <p className="text-xs text-fg-3">{caption}</p>
       </div>
     </div>
@@ -362,18 +360,17 @@ function ReviewsSkeleton() {
 
 type ReviewItemProps = {
   review: Review
-  avatarUrl?: string | null | undefined
   ownActions?: ReactNode
   onOpen: OpenReview
 }
 
-function ReviewItem({ review, avatarUrl, ownActions, onOpen }: ReviewItemProps) {
+function ReviewItem({ review, ownActions, onOpen }: ReviewItemProps) {
   const long = (review.body ?? '').length > REVIEW_CLAMP_CHARS
 
   return (
-    <li className="grid gap-x-10 gap-y-3 border-t border-rule py-6 md:grid-cols-[11rem_minmax(0,1fr)]">
+    <li className="grid grid-cols-1 gap-x-10 gap-y-3 border-t border-rule py-6 md:grid-cols-[11rem_minmax(0,1fr)]">
       <div className="flex items-center gap-3 md:items-start">
-        <Avatar name={review.author} url={avatarUrl} />
+        <Avatar name={review.author} />
         <div className="min-w-0 leading-snug">
           <p className="truncate text-sm font-semibold text-fg">{review.author}</p>
           {ownActions ? <p className="text-xs font-semibold text-brand">Your review</p> : null}

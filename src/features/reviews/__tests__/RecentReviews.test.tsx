@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 import { ReviewComments } from '@/features/comments/components/ReviewComments'
 import { setRefreshHandler } from '@/lib/api/client'
-import { clearAccessToken } from '@/lib/api/token'
 import { clearDrafts } from '@/lib/draftStore'
 import { stubSignedIn } from '@/testing/authHandlers'
 import recentReview from '@/testing/mocks/recent-review.json'
@@ -43,7 +42,6 @@ function openDialog() {
 }
 
 afterEach(() => {
-  clearAccessToken()
   setRefreshHandler(undefined)
   clearDrafts()
 })

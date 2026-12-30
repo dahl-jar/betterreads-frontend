@@ -40,11 +40,7 @@ export function Header() {
           {status === 'authenticated' && user ? (
             <>
               <MyBooksLink count={shelfTotal} current={pathname === SHELF_PATH} />
-              <AccountMenu
-                username={user.username}
-                displayName={user.displayName}
-                avatarUrl={user.avatarUrl}
-              />
+              <AccountMenu username={user.username} />
             </>
           ) : (
             <>

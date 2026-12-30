@@ -9,9 +9,9 @@ import { SHELF_PATH } from '@/lib/shelfPath'
 
 type AccountMenuProps = {
   username: string
-  displayName?: string | null | undefined
-  avatarUrl?: string | null | undefined
 }
+
+type LogoutStatus = 'idle' | 'pending' | 'failed'
 
 const MENU_LINKS = [
   { to: SHELF_PATH, label: 'My books', icon: BooksIcon, phoneOnly: true },
@@ -24,26 +24,43 @@ const MENU_ROW_CLASS =
 
 const MENU_ICON_CLASS = 'size-[1.125rem] shrink-0'
 
-export function AccountMenu({ username, displayName, avatarUrl }: AccountMenuProps) {
+export function AccountMenu({ username }: AccountMenuProps) {
   const { logout } = useAuth()
   const [open, setOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
-  const name = displayName ?? username
+  const [logoutStatus, setLogoutStatus] = useState<LogoutStatus>('idle')
 
-  const close = useCallback(() => setOpen(false), [])
+  const close = useCallback(() => {
+    setOpen(false)
+    setLogoutStatus((status) => (status === 'failed' ? 'idle' : status))
+  }, [])
   useDismiss(menuRef, open, close)
+
+  async function handleLogout(): Promise<void> {
+    if (logoutStatus === 'pending') {
+      return
+    }
+    setLogoutStatus('pending')
+    try {
+      await logout()
+      close()
+    } catch {
+      setLogoutStatus('failed')
+      setOpen(true)
+    }
+  }
 
   return (
     <div ref={menuRef} className="relative">
       <button
         type="button"
-        onClick={() => setOpen((current) => !current)}
+        onClick={() => (open ? close() : setOpen(true))}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label="Account menu"
         className={`flex items-center gap-1 rounded-full p-1 pr-1.5 transition-colors hover:bg-sunken ${open ? 'bg-sunken' : ''}`}
       >
-        <Avatar name={name} url={avatarUrl} size="sm" />
+        <Avatar name={username} size="sm" />
         <ChevronDownIcon className="size-4 text-fg-3" />
       </button>
 
@@ -56,17 +73,17 @@ export function AccountMenu({ username, displayName, avatarUrl }: AccountMenuPro
             className="fixed inset-0 z-30 bg-fg/40 md:hidden"
           />
           <div className="fixed right-0 top-0 z-40 flex h-full w-72 flex-col overflow-hidden bg-raised shadow-xl md:absolute md:top-full md:z-20 md:mt-2 md:h-auto md:w-60 md:rounded-[3px] md:border md:border-rule md:shadow-card">
-            <div role="menu" className="flex h-full flex-col">
+            <div role="menu" className="flex flex-1 flex-col">
               <div className="flex items-center bg-brand-soft">
                 <Link
                   to="/profile"
                   onClick={close}
                   className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 no-underline hover:brightness-95"
                 >
-                  <Avatar name={name} url={avatarUrl} size="md" />
+                  <Avatar name={username} size="md" />
                   <span className="min-w-0">
                     <span className="block truncate font-title text-sm font-bold text-fg">
-                      {name}
+                      {username}
                     </span>
                     <span className="block truncate text-xs font-normal text-fg-2">
                       View your profile
@@ -93,17 +110,20 @@ export function AccountMenu({ username, displayName, avatarUrl }: AccountMenuPro
                 <button
                   type="button"
                   role="menuitem"
-                  onClick={() => {
-                    close()
-                    void logout()
-                  }}
-                  className={`${MENU_ROW_CLASS} text-danger`}
+                  aria-disabled={logoutStatus === 'pending'}
+                  onClick={() => void handleLogout()}
+                  className={`${MENU_ROW_CLASS} text-danger aria-disabled:cursor-default`}
                 >
                   <LogoutIcon className={MENU_ICON_CLASS} />
                   Log out
                 </button>
               </div>
             </div>
+            {logoutStatus === 'failed' ? (
+              <p role="alert" className="px-4 pb-3 text-sm text-danger">
+                Could not log out. Try again.
+              </p>
+            ) : null}
           </div>
         </>
       ) : null}

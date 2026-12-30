@@ -1,12 +1,13 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
-import { afterEach, describe, expect, it } from 'vitest'
+import { useState } from 'react'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { useAuth } from '@/hooks/useAuth'
-import { apiGet, setRefreshHandler } from '@/lib/api/client'
-import { clearAccessToken, getAccessToken } from '@/lib/api/token'
+import { ApiError, apiGet, setRefreshHandler } from '@/lib/api/client'
 import { clearDrafts, readDraft, writeDraft } from '@/lib/draftStore'
+import { SESSION_REPLY, stubSignedIn, stubSignedOut } from '@/testing/authHandlers'
 import { holdResponse } from '@/testing/holdResponse'
 import auth from '@/testing/mocks/auth.json'
 import draft from '@/testing/mocks/draft.json'
@@ -15,72 +16,204 @@ import { server } from '@/testing/msw-server'
 import { AuthProvider } from '../AuthProvider'
 
 const BASE = 'http://localhost:8080/api/v1/auth'
+const SHELF = '/api/v1/shelf'
+const OTHER_READER = { ...auth.data, username: 'other', email: 'other@example.com' }
+const INPUT = { identifier: 'other', password: 'password', rememberMe: false }
+const DRAFT_KEY = 'review-comment:7'
 
-function Probe() {
-  const { user, status, logout, deleteAccount } = useAuth()
-  const signOut = () => void logout().catch(() => undefined)
-  const removeAccount = () => void deleteAccount().catch(() => undefined)
-  const loadProtected = () =>
-    void Promise.allSettled([apiGet('/api/v1/auth/me'), apiGet('/api/v1/auth/me')])
+function Probe({
+  onError,
+}: {
+  onError: ((error: unknown) => void) | undefined
+}): React.JSX.Element {
+  const { user, status, login, logout, deleteAccount } = useAuth()
+  const [result, setResult] = useState('idle')
+  const settle = (action: Promise<unknown>) => {
+    void action.then(
+      () => setResult('resolved'),
+      (error: unknown) => {
+        onError?.(error)
+        setResult('rejected')
+      },
+    )
+  }
   return (
     <div>
       <span data-testid="status">{status}</span>
       <span data-testid="user">{user?.username ?? 'none'}</span>
-      <button onClick={signOut}>sign out</button>
-      <button onClick={removeAccount}>delete account</button>
-      <button onClick={loadProtected}>load protected</button>
+      <span>{result}</span>
+      <button onClick={() => settle(login(INPUT))}>login</button>
+      <button onClick={() => settle(logout())}>logout</button>
+      <button onClick={() => settle(deleteAccount())}>delete account</button>
+      <button onClick={() => settle(apiGet(SHELF))}>load protected</button>
     </div>
   )
 }
 
-function renderWithAuth() {
-  return render(
+function renderWithAuth(onError?: (error: unknown) => void) {
+  render(
     <AuthProvider>
-      <Probe />
+      <Probe onError={onError} />
     </AuthProvider>,
   )
 }
 
-async function renderSignedIn(logoutStatus: number) {
+async function expectReader(username: string): Promise<void> {
+  const status = username === 'none' ? 'anonymous' : 'authenticated'
+  await waitFor(() => {
+    expect(screen.getByTestId('user').textContent).toBe(username)
+    expect(screen.getByTestId('status').textContent).toBe(status)
+  })
+}
+
+async function renderSignedIn(onError?: (error: unknown) => void): Promise<void> {
+  stubSignedIn()
+  renderWithAuth(onError)
+  await expectReader('user')
+}
+
+async function clickAndWait(name: string, result: 'resolved' | 'rejected') {
+  await userEvent.click(screen.getByRole('button', { name }))
+  await screen.findByText(result)
+}
+
+function stubRefresh(result: 401 | 500 | 'network'): Request[] {
+  const requests: Request[] = []
   server.use(
-    http.post(`${BASE}/refresh`, () =>
-      HttpResponse.json({ data: { ...auth, accessToken: 'jwt-3' } }),
+    http.get(`http://localhost:8080${SHELF}`, ({ request }) => {
+      requests.push(request)
+      return new HttpResponse(null, { status: 401 })
+    }),
+    http.post(`${BASE}/refresh`, ({ request }) => {
+      requests.push(request)
+      return result === 'network'
+        ? HttpResponse.error()
+        : new HttpResponse(null, { status: result })
+    }),
+  )
+  return requests
+}
+
+function stubLogout(status: number) {
+  server.use(http.post(`${BASE}/logout`, () => new HttpResponse(null, { status })))
+}
+
+function stubOtherReader() {
+  server.use(http.get(`${BASE}/me`, () => HttpResponse.json({ data: OTHER_READER })))
+}
+
+function holdStartup() {
+  const started = holdResponse()
+  const response = holdResponse()
+  server.use(
+    http.get(
+      `${BASE}/me`,
+      async () => {
+        started.release()
+        await response.held
+        return HttpResponse.json(auth)
+      },
+      { once: true },
     ),
-    http.post(`${BASE}/logout`, () => new HttpResponse(null, { status: logoutStatus })),
+    http.post(`${BASE}/login`, () => HttpResponse.json(SESSION_REPLY)),
   )
   renderWithAuth()
-  await waitFor(() => expect(screen.getByTestId('user')).toHaveTextContent('user'))
+  return { started: started.held, release: response.release }
+}
+
+function holdFailedProfile() {
+  const response = holdResponse()
+  server.use(
+    http.post(`${BASE}/login`, () => HttpResponse.json(SESSION_REPLY)),
+    http.get(`${BASE}/me`, async () => {
+      await response.held
+      return new HttpResponse(null, { status: 500 })
+    }),
+  )
+  onTestFinished(response.release)
+  return response
+}
+
+function openTab() {
+  const tab = new BroadcastChannel('betterreads:session')
+  tab.onmessage = vi.fn()
+  onTestFinished(() => tab.close())
+  return tab
 }
 
 afterEach(() => {
-  clearAccessToken()
   setRefreshHandler(undefined)
   clearDrafts()
 })
 
 describe('AuthProvider', () => {
-  it('should become anonymous without a session', async () => {
-    server.use(http.post(`${BASE}/refresh`, () => new HttpResponse(null, { status: 401 })))
+  it('should restore the reader after access expires', async () => {
+    stubSignedOut()
+    server.use(
+      http.post(`${BASE}/refresh`, () => {
+        stubSignedIn()
+        return HttpResponse.json(SESSION_REPLY)
+      }),
+    )
 
     renderWithAuth()
 
-    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('anonymous'))
-    expect(screen.getByTestId('user')).toHaveTextContent('none')
+    await expectReader('user')
   })
 
-  it.each([204, 500])(
-    'should clear the session after logout with status %i',
-    async (logoutStatus) => {
-      await renderSignedIn(logoutStatus)
-      writeDraft('user', 'review-comment:7', draft)
+  it.each([401, 500, 'network'] as const)(
+    'should sign out only on confirmed expiry (%s)',
+    async (result) => {
+      await renderSignedIn()
+      const requests = stubRefresh(result)
 
-      await userEvent.click(screen.getByRole('button', { name: 'sign out' }))
+      await clickAndWait('load protected', 'rejected')
 
-      await waitFor(() => expect(screen.getByTestId('user')).toHaveTextContent('none'))
-      expect(getAccessToken()).toBeUndefined()
-      expect(readDraft('user', 'review-comment:7')).toBeUndefined()
+      expect(requests.map((request) => request.method)).toEqual(['GET', 'POST'])
+      await expectReader(result === 401 ? 'none' : 'user')
     },
   )
+
+  it('should ignore a late startup profile', async () => {
+    const startup = holdStartup()
+    await startup.started
+    stubOtherReader()
+
+    await clickAndWait('login', 'resolved')
+    await act(async () => {
+      const delivered = holdResponse()
+      server.events.on('response:mocked', delivered.release)
+      startup.release()
+      await delivered.held
+      server.events.removeListener('response:mocked', delivered.release)
+    })
+
+    await expectReader('other')
+  })
+
+  it('should keep the session when logout fails', async () => {
+    await renderSignedIn()
+    stubLogout(500)
+    writeDraft('user', DRAFT_KEY, draft)
+
+    await clickAndWait('logout', 'rejected')
+
+    await expectReader('user')
+    expect(readDraft('user', DRAFT_KEY)).toEqual(draft)
+  })
+
+  it('should clear the session after logout', async () => {
+    await renderSignedIn()
+    stubLogout(204)
+    const tab = openTab()
+    writeDraft('user', DRAFT_KEY, draft)
+
+    await clickAndWait('logout', 'resolved')
+
+    await expectReader('none')
+    expect(readDraft('user', DRAFT_KEY)).toBeUndefined()
+    await waitFor(() => expect(tab.onmessage).toHaveBeenCalledTimes(1))
+  })
 
   it.each([
     { deleteStatus: 500, user: 'user', kept: draft },
@@ -88,52 +221,43 @@ describe('AuthProvider', () => {
   ])(
     'should clear drafts only after a successful account delete (status $deleteStatus)',
     async ({ deleteStatus, user, kept }) => {
-      let deleteRequests = 0
-      await renderSignedIn(204)
-      server.use(
-        http.delete(`${BASE}/me`, () => {
-          deleteRequests += 1
-          return new HttpResponse(null, { status: deleteStatus })
-        }),
-      )
-      writeDraft('user', 'review-comment:7', draft)
+      await renderSignedIn()
+      server.use(http.delete(`${BASE}/me`, () => new HttpResponse(null, { status: deleteStatus })))
+      writeDraft('user', DRAFT_KEY, draft)
 
-      await userEvent.click(screen.getByRole('button', { name: 'delete account' }))
+      await clickAndWait('delete account', deleteStatus === 204 ? 'resolved' : 'rejected')
 
-      await waitFor(() => expect(deleteRequests).toBe(1))
-      await waitFor(() => expect(screen.getByTestId('user')).toHaveTextContent(user))
-      expect(readDraft('user', 'review-comment:7')).toEqual(kept)
+      await expectReader(user)
+      expect(readDraft('user', DRAFT_KEY)).toEqual(kept)
     },
   )
 
-  it('should clear the session when a shared refresh fails', async () => {
-    let refreshRequests = 0
-    let protectedRequests = 0
-    const protectedRequestsComplete = holdResponse()
-    server.use(
-      http.post(`${BASE}/refresh`, async () => {
-        refreshRequests += 1
-        if (refreshRequests === 1) {
-          return HttpResponse.json({ data: { ...auth, accessToken: 'jwt-4' } })
-        }
-        await protectedRequestsComplete.held
-        return new HttpResponse(null, { status: 401 })
-      }),
-      http.get(`${BASE}/me`, () => {
-        protectedRequests += 1
-        if (protectedRequests === 2) {
-          protectedRequestsComplete.release()
-        }
-        return new HttpResponse(null, { status: 401 })
-      }),
-    )
-    renderWithAuth()
-    await waitFor(() => expect(screen.getByTestId('user')).toHaveTextContent('user'))
+  it("should follow another tab's account change", async () => {
+    await renderSignedIn()
+    const tab = openTab()
+    stubOtherReader()
 
-    await userEvent.click(screen.getByRole('button', { name: 'load protected' }))
+    tab.postMessage(null)
 
-    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('anonymous'))
-    expect(getAccessToken()).toBeUndefined()
-    expect(refreshRequests).toBe(2)
+    await expectReader('other')
+    expect(tab.onmessage).not.toHaveBeenCalled()
+  })
+
+  it('should notify other tabs even when the profile fails after login', async () => {
+    const onError = vi.fn()
+    await renderSignedIn(onError)
+    const profile = holdFailedProfile()
+    const tab = openTab()
+
+    await userEvent.click(screen.getByRole('button', { name: 'login' }))
+    await waitFor(() => expect(tab.onmessage).toHaveBeenCalledTimes(1))
+    expect(screen.getByTestId('user').textContent).toBe('none')
+    expect(screen.getByTestId('status').textContent).toBe('loading')
+    profile.release()
+    await screen.findByText('rejected')
+
+    expect(onError).toHaveBeenCalledWith(expect.any(Error))
+    expect(onError).not.toHaveBeenCalledWith(expect.any(ApiError))
+    await expectReader('none')
   })
 })

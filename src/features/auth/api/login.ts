@@ -1,8 +1,15 @@
-import { apiPost } from '@/lib/api/client'
+import { apiPostIgnoringResponse } from '@/lib/api/client'
 
-import { type AuthResponse, type LoginInput, parseAuthResponse } from './schemas'
+import { type LoginInput } from './schemas'
+import { withSessionLock } from './sessionLock'
 
-export async function login(input: LoginInput): Promise<AuthResponse> {
-  const raw = await apiPost('/api/v1/auth/login', input)
-  return parseAuthResponse(raw)
+export function login(input: LoginInput): Promise<void> {
+  const { identifier, password, rememberMe } = input
+  return withSessionLock(() =>
+    apiPostIgnoringResponse(
+      '/api/v1/auth/login',
+      { identifier, password, remember: rememberMe },
+      { refresh: false },
+    ),
+  )
 }

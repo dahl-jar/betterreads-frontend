@@ -2,19 +2,28 @@ import { fileURLToPath, URL } from 'node:url'
 
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import type { ProxyOptions } from 'vite'
+import type { ProxyOptions, ViteDevServer } from 'vite'
 import { defineConfig } from 'vitest/config'
 
 const DEV_API_TARGET = process.env.VITE_DEV_API_TARGET ?? 'https://api.betterreadsapp.com'
+
+const DEV_AUTH_TARGET = process.env.VITE_DEV_AUTH_TARGET ?? DEV_API_TARGET
+const SESSION_PREFIX = '/__session'
+const SESSION_ROUTES = new Set([
+  'POST /api/v1/auth/login',
+  'POST /api/v1/auth/refresh',
+  'POST /api/v1/auth/logout',
+  'GET /api/v1/auth/me',
+])
 
 /** Prevents bot checks from blocking requests sent by the dev proxy. */
 const BROWSER_USER_AGENT =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 ' +
   '(KHTML, like Gecko) Chrome/148.0.0.0 Safari/537.36'
 
-function devApiProxy(): ProxyOptions {
+function devApiProxy(target = DEV_API_TARGET): ProxyOptions {
   return {
-    target: DEV_API_TARGET,
+    target,
     changeOrigin: true,
     secure: true,
     configure: (proxy) => {
@@ -26,7 +35,22 @@ function devApiProxy(): ProxyOptions {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    {
+      name: 'session-proxy',
+      configureServer(server: ViteDevServer): void {
+        server.middlewares.use((request, _response, next) => {
+          const path = request.url?.split('?')[0]
+          if (SESSION_ROUTES.has(`${request.method} ${path}`)) {
+            request.url = SESSION_PREFIX + request.url
+          }
+          next()
+        })
+      },
+    },
+  ],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('../src', import.meta.url)),
@@ -44,6 +68,10 @@ export default defineConfig({
   },
   server: {
     proxy: {
+      [SESSION_PREFIX]: {
+        ...devApiProxy(DEV_AUTH_TARGET),
+        rewrite: (path: string): string => path.slice(SESSION_PREFIX.length),
+      },
       '/api': devApiProxy(),
       '/healthz': devApiProxy(),
     },

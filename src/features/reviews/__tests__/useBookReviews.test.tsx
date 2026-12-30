@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 import { AuthProvider } from '@/app/components/AuthProvider'
 import { setRefreshHandler } from '@/lib/api/client'
-import { clearAccessToken } from '@/lib/api/token'
 import { stubSignedIn } from '@/testing/authHandlers'
 import review from '@/testing/mocks/review.json'
 import { server } from '@/testing/msw-server'
@@ -42,7 +41,6 @@ function stubOwnReviews(reviews: Review[]) {
 }
 
 afterEach(() => {
-  clearAccessToken()
   setRefreshHandler(undefined)
 })
 
