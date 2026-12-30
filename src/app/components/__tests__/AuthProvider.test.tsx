@@ -121,6 +121,19 @@ function holdStartup() {
   return { started: started.held, release: response.release }
 }
 
+function holdFailedProfile() {
+  const response = holdResponse()
+  server.use(
+    http.post(`${BASE}/login`, () => HttpResponse.json(SESSION_REPLY)),
+    http.get(`${BASE}/me`, async () => {
+      await response.held
+      return new HttpResponse(null, { status: 500 })
+    }),
+  )
+  onTestFinished(response.release)
+  return response
+}
+
 function openTab() {
   const tab = new BroadcastChannel('betterreads:session')
   tab.onmessage = vi.fn()
@@ -233,15 +246,18 @@ describe('AuthProvider', () => {
   it('should notify other tabs even when the profile fails after login', async () => {
     const onError = vi.fn()
     await renderSignedIn(onError)
-    stubSignedOut()
-    server.use(http.post(`${BASE}/login`, () => HttpResponse.json(SESSION_REPLY)))
+    const profile = holdFailedProfile()
     const tab = openTab()
 
-    await clickAndWait('login', 'rejected')
+    await userEvent.click(screen.getByRole('button', { name: 'login' }))
+    await waitFor(() => expect(tab.onmessage).toHaveBeenCalledTimes(1))
+    expect(screen.getByTestId('user').textContent).toBe('none')
+    expect(screen.getByTestId('status').textContent).toBe('loading')
+    profile.release()
+    await screen.findByText('rejected')
 
     expect(onError).toHaveBeenCalledWith(expect.any(Error))
     expect(onError).not.toHaveBeenCalledWith(expect.any(ApiError))
     await expectReader('none')
-    await waitFor(() => expect(tab.onmessage).toHaveBeenCalledTimes(1))
   })
 })

@@ -77,12 +77,14 @@ export function useShelfEntry(
     setState({ ...current, failed: false })
     try {
       const updated = await operation()
-      setState({ identity, entry: updated, ready: true, failed: false })
       if (shownIdentity.current === identity) {
+        setState({ identity, entry: updated, ready: true, failed: false })
         onEntryChange?.(updated)
       }
     } catch {
-      setState({ ...current, failed: true })
+      if (shownIdentity.current === identity) {
+        setState({ ...current, failed: true })
+      }
     } finally {
       setPendingIdentity((pendingFor) => (pendingFor === identity ? undefined : pendingFor))
     }

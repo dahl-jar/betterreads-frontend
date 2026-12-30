@@ -62,6 +62,19 @@ describe('AccountMenu', () => {
     expect(await screen.findByRole('link', { name: 'Log in' })).toBeInTheDocument()
   })
 
+  it('should reopen the menu when logout fails after it closes', async () => {
+    const request = holdFailedLogout()
+    const user = await openAccountMenu()
+
+    await user.click(screen.getByRole('menuitem', { name: 'Log out' }))
+    await user.click(screen.getByRole('button', { name: 'Close menu' }))
+    expect(screen.queryByRole('menu')).toBeNull()
+    request.release()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not log out. Try again.')
+    expect(screen.getByRole('menu')).toBeInTheDocument()
+  })
+
   it('should show the username and its initial', async () => {
     await openAccountMenu()
 

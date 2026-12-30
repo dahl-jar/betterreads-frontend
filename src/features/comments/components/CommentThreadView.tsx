@@ -232,7 +232,7 @@ function CommentBody({ comment }: { comment: Comment }) {
   return (
     <div className="flex gap-3">
       <Avatar name={comment.author} size="sm" />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 wrap-anywhere">
         <p className="text-sm">
           <span className="font-semibold text-fg">{comment.author}</span>{' '}
           <time className="ml-1 text-xs text-fg-3" dateTime={comment.createdAt}>

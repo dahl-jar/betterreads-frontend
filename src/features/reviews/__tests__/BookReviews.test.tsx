@@ -1,9 +1,11 @@
 import { delay, http, HttpResponse } from 'msw'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished } from 'vitest'
 
 import { setRefreshHandler } from '@/lib/api/client'
 import { clearDrafts, readDraft, writeDraft } from '@/lib/draftStore'
 import { stubSignedIn, stubSignedOut } from '@/testing/authHandlers'
+import { holdResponse } from '@/testing/holdResponse'
+import auth from '@/testing/mocks/auth.json'
 import draft from '@/testing/mocks/draft.json'
 import review from '@/testing/mocks/review.json'
 import book from '@/testing/mocks/reviewed-book.json'
@@ -51,6 +53,35 @@ function stubSave(saved: Record<string, unknown>) {
   return sent
 }
 
+async function rateBeforeReaderChange() {
+  stubReader([])
+  const save = holdResponse()
+  server.use(
+    http.put(OWN_REVIEW_URL, async () => {
+      await save.held
+      return HttpResponse.json({ data: { ...OWN_REVIEW, title: null, body: null } })
+    }),
+  )
+  const { user } = renderWithProviders(<BookReviews book={book} />)
+  const star = await screen.findByRole('button', { name: 'Rate 5 of 5' })
+  await waitFor(() => expect(star).toBeEnabled())
+  await user.click(star)
+  expect(star).toBeDisabled()
+  return save
+}
+
+async function switchReader() {
+  const tab = new BroadcastChannel('betterreads:session')
+  onTestFinished(() => tab.close())
+  server.use(
+    http.get(`${BASE}/auth/me`, () =>
+      HttpResponse.json({ data: { ...auth.data, username: 'otheruser' } }),
+    ),
+  )
+  tab.postMessage(null)
+  await screen.findByText('otheruser')
+}
+
 async function editOwnReview(saved: Record<string, unknown>) {
   stubReader([OWN_REVIEW])
   const sent = stubSave(saved)
@@ -93,6 +124,20 @@ describe('BookReviews', () => {
     const dialog = screen.getByRole('dialog', { name: 'Dune' })
     expect(within(dialog).getByText('thread 1')).toBeInTheDocument()
     expect(screen.queryByText('thread 2')).toBeNull()
+  })
+
+  it('should ignore a rating saved after the reader changes', async () => {
+    const save = await rateBeforeReaderChange()
+
+    await switchReader()
+    save.release()
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Rate 5 of 5' })).toBeEnabled())
+    expect(screen.queryByLabelText('Title')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Rate 5 of 5' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    )
   })
 
   it('should save the edited text with the saved rating', async () => {

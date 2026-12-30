@@ -10,6 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/hooks/useAuth'
 import { useDraft } from '@/hooks/useDraft'
 import { useDraftGuard } from '@/hooks/useDraftGuard'
+import { readSessionVersion } from '@/lib/api/client'
 import { commentCountLabel } from '@/lib/commentCountLabel'
 import { reviewDraftKey } from '@/lib/draftKeys'
 import { type Draft, hasDraftText } from '@/lib/draftStore'
@@ -141,13 +142,16 @@ function ReviewList({
   }
 
   async function run(action: ReviewAction, request: () => Promise<void>): Promise<boolean> {
+    const version = readSessionVersion()
     setPending(true)
     setFailedAction(undefined)
     try {
       await request()
-      return true
+      return version === readSessionVersion()
     } catch {
-      setFailedAction(action)
+      if (version === readSessionVersion()) {
+        setFailedAction(action)
+      }
       return false
     } finally {
       setPending(false)
@@ -367,7 +371,7 @@ function ReviewItem({ review, ownActions, onOpen }: ReviewItemProps) {
   const long = (review.body ?? '').length > REVIEW_CLAMP_CHARS
 
   return (
-    <li className="grid gap-x-10 gap-y-3 border-t border-rule py-6 md:grid-cols-[11rem_minmax(0,1fr)]">
+    <li className="grid grid-cols-1 gap-x-10 gap-y-3 border-t border-rule py-6 md:grid-cols-[11rem_minmax(0,1fr)]">
       <div className="flex items-center gap-3 md:items-start">
         <Avatar name={review.author} />
         <div className="min-w-0 leading-snug">

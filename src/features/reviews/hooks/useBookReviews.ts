@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef } from 'react'
 
 import { useAuth } from '@/hooks/useAuth'
+import { readSessionVersion } from '@/lib/api/client'
 
 import { deleteMyReview } from '../api/deleteMyReview'
 import { findMyReviewForBook } from '../api/findMyReviewForBook'
@@ -134,7 +135,11 @@ export function useBookReviews(bookKey: string, onReviewChange?: () => void): Bo
 
   const save = useCallback(
     async (input: UpsertReviewInput) => {
+      const version = readSessionVersion()
       const saved = await upsertMyReview(bookKey, input)
+      if (version !== readSessionVersion()) {
+        return
+      }
       dispatch({ type: 'saved', review: saved })
       onReviewChange?.()
     },
@@ -142,7 +147,11 @@ export function useBookReviews(bookKey: string, onReviewChange?: () => void): Bo
   )
 
   const remove = useCallback(async () => {
+    const version = readSessionVersion()
     await deleteMyReview(bookKey)
+    if (version !== readSessionVersion()) {
+      return
+    }
     dispatch({ type: 'removed' })
     onReviewChange?.()
   }, [bookKey, onReviewChange])

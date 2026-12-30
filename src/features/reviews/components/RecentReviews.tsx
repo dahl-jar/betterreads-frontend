@@ -50,7 +50,7 @@ function RecentReviewItem({ review, onOpen }: RecentReviewItemProps) {
         <div className="pointer-events-none relative min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <Avatar name={review.author} size="xs" />
-            <span className="text-sm font-semibold text-fg">{review.author}</span>
+            <span className="min-w-0 text-sm font-semibold wrap-anywhere text-fg">{review.author}</span>
             {review.rating ? <StarRating value={review.rating} size="sm" /> : null}
             <time className="text-xs text-fg-3" dateTime={review.createdAt}>
               {formatDate(review.createdAt)}

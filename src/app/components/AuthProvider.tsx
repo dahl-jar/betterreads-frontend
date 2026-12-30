@@ -27,6 +27,12 @@ export function AuthProvider({ children }: { children: ReactNode }): React.JSX.E
     setStatus(reader ? 'authenticated' : 'anonymous')
   }, [])
 
+  const startSession = useCallback(() => {
+    advanceSessionVersion()
+    setUser(undefined)
+    setStatus('loading')
+  }, [])
+
   useEffect(() => {
     async function restore(): Promise<void> {
       const version = readSessionVersion()
@@ -52,9 +58,7 @@ export function AuthProvider({ children }: { children: ReactNode }): React.JSX.E
       }
     })
     const unsubscribe = subscribeToSessionChanges(() => {
-      advanceSessionVersion()
-      setUser(undefined)
-      setStatus('loading')
+      startSession()
       void restore()
     })
     void restore()
@@ -64,12 +68,12 @@ export function AuthProvider({ children }: { children: ReactNode }): React.JSX.E
       setRefreshHandler(undefined)
       advanceSessionVersion()
     }
-  }, [showReader])
+  }, [showReader, startSession])
 
   const login = useCallback(
     async (input: LoginInput) => {
       await loginRequest(input)
-      advanceSessionVersion()
+      startSession()
       notifySessionChanged()
       const version = readSessionVersion()
       try {
@@ -84,7 +88,7 @@ export function AuthProvider({ children }: { children: ReactNode }): React.JSX.E
         throw new Error('Could not load profile', { cause })
       }
     },
-    [showReader],
+    [showReader, startSession],
   )
 
   const endSession = useCallback(() => {

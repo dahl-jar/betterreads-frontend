@@ -70,15 +70,20 @@ afterEach(() => {
 beforeEach(stubSignedOut)
 
 describe('LoginForm', () => {
-  it('should turn Remember me off when the box is unticked', async () => {
+  it.each([
+    { state: 'ticked', remember: true },
+    { state: 'unticked', remember: false },
+  ])('should send remember=$remember when the box is $state', async ({ remember }) => {
     const loginBody = captureLoginBody()
     const { user, onSuccess } = renderForm()
 
-    await user.click(screen.getByRole('checkbox', { name: /remember me/i }))
+    if (!remember) {
+      await user.click(screen.getByRole('checkbox', { name: /remember me/i }))
+    }
     await submit(user)
 
     await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1))
-    expect(loginBody()).toEqual({ ...CREDENTIALS, remember: false })
+    expect(loginBody()).toEqual({ ...CREDENTIALS, remember })
   })
 
   it('should ask the reader to verify their email when the account is unverified', async () => {
