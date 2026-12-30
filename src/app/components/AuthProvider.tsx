@@ -18,6 +18,10 @@ import { type CurrentUser, type LoginInput } from '@/types/auth'
 
 const UNAUTHORIZED = 401
 
+function isUnauthorized(error: unknown): boolean {
+  return error instanceof ApiError && error.status === UNAUTHORIZED
+}
+
 export function AuthProvider({ children }: { children: ReactNode }): React.JSX.Element {
   const [user, setUser] = useState<CurrentUser | undefined>(undefined)
   const [status, setStatus] = useState<AuthStatus>('loading')
@@ -49,10 +53,17 @@ export function AuthProvider({ children }: { children: ReactNode }): React.JSX.E
     restore()
   }, [restore, startSession])
 
-  const recheckSession = useCallback(() => {
-    reloadSession()
-    notifySessionChanged()
-  }, [reloadSession])
+  const recheckSession = useCallback(async () => {
+    const version = readSessionVersion()
+    try {
+      await getProfile()
+    } catch (error: unknown) {
+      if (version === readSessionVersion() && isUnauthorized(error)) {
+        showReader(undefined)
+        notifySessionChanged()
+      }
+    }
+  }, [showReader])
 
   useEffect(() => {
     setRefreshHandler(async () => {
@@ -60,11 +71,7 @@ export function AuthProvider({ children }: { children: ReactNode }): React.JSX.E
       try {
         await refreshRequest()
       } catch (error: unknown) {
-        if (
-          version === readSessionVersion() &&
-          error instanceof ApiError &&
-          error.status === UNAUTHORIZED
-        ) {
+        if (version === readSessionVersion() && isUnauthorized(error)) {
           showReader(undefined)
         }
         throw error
@@ -82,7 +89,15 @@ export function AuthProvider({ children }: { children: ReactNode }): React.JSX.E
 
   const login = useCallback(
     async (input: LoginInput) => {
-      await loginRequest(input)
+      advanceSessionVersion()
+      try {
+        await loginRequest(input)
+      } catch (error: unknown) {
+        if (status === 'loading') {
+          restore()
+        }
+        throw error
+      }
       startSession()
       notifySessionChanged()
       const version = readSessionVersion()
@@ -98,7 +113,7 @@ export function AuthProvider({ children }: { children: ReactNode }): React.JSX.E
         throw new Error('Could not load profile', { cause })
       }
     },
-    [showReader, startSession],
+    [restore, showReader, startSession, status],
   )
 
   const endSession = useCallback(() => {

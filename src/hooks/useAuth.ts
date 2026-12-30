@@ -7,7 +7,7 @@ export type AuthStatus = 'loading' | 'authenticated' | 'anonymous'
 export type AuthContextValue = {
   user: CurrentUser | undefined
   status: AuthStatus
-  recheckSession: () => void
+  recheckSession: () => Promise<void>
   login: (input: LoginInput) => Promise<void>
   logout: () => Promise<void>
   deleteAccount: () => Promise<void>

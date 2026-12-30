@@ -1,4 +1,4 @@
-import { http, HttpResponse } from 'msw'
+import { delay, http, HttpResponse } from 'msw'
 import { Route, Routes } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 
@@ -14,7 +14,22 @@ import { LoginRoute } from '../LoginRoute'
 import { ResetPasswordRoute } from '../ResetPasswordRoute'
 
 const RESET_URL = 'http://localhost:8080/api/v1/auth/reset-password'
-const NO_CONTENT = 204
+const PROFILE_URL = 'http://localhost:8080/api/v1/auth/me'
+const SLOW_ANSWER_MS = 50
+
+function stubRevokedSession() {
+  stubSignedOut()
+  server.use(
+    http.get(PROFILE_URL, async () => {
+      await delay(SLOW_ANSWER_MS)
+      return new HttpResponse(null, { status: 401 })
+    }),
+  )
+}
+
+function stubProfileOutage() {
+  server.use(http.get(PROFILE_URL, () => new HttpResponse(null, { status: 500 })))
+}
 
 function SessionStatus() {
   const { status } = useAuth()
@@ -27,7 +42,7 @@ async function openResetLink(changeSession: () => void) {
   server.use(
     http.post(RESET_URL, () => {
       changeSession()
-      return new HttpResponse(null, { status: NO_CONTENT })
+      return new HttpResponse(null, { status: 204 })
     }),
   )
   const { user } = renderWithProviders(
@@ -53,7 +68,7 @@ async function resetPassword(user: ReturnType<typeof renderWithProviders>['user'
 
 describe('ResetPasswordRoute', () => {
   it('should show the login form when a password reset revokes the current session', async () => {
-    const user = await openResetLink(stubSignedOut)
+    const user = await openResetLink(stubRevokedSession)
     const tab = openTab()
 
     await resetPassword(user)
@@ -63,12 +78,17 @@ describe('ResetPasswordRoute', () => {
     await waitFor(() => expect(tab.onmessage).toHaveBeenCalled())
   })
 
-  it('should stay signed in when the reset is for another account', async () => {
-    const user = await openResetLink(stubSignedIn)
+  it.each([
+    { reason: 'the reset is for another account', changeSession: stubSignedIn },
+    { reason: 'the session check gets a server error', changeSession: stubProfileOutage },
+  ])('should keep every tab signed in when $reason', async ({ changeSession }) => {
+    const user = await openResetLink(changeSession)
+    const tab = openTab()
 
     await resetPassword(user)
 
     expect(await screen.findByText('Home')).toBeInTheDocument()
     expect(screen.getByText('authenticated')).toBeInTheDocument()
+    expect(tab.onmessage).not.toHaveBeenCalled()
   })
 })

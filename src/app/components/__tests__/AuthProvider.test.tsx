@@ -185,6 +185,18 @@ describe('AuthProvider', () => {
     await expectReader('other')
   })
 
+  it('should restore the reader when login fails before the startup profile arrives', async () => {
+    const startup = holdStartup()
+    onTestFinished(startup.release)
+    await startup.started
+    stubSignedIn()
+    server.use(http.post(`${BASE}/login`, () => new HttpResponse(null, { status: 401 })))
+
+    await clickAndWait('login', 'rejected')
+
+    await expectReader('user')
+  })
+
   it('should keep the session when logout fails', async () => {
     await renderSignedIn()
     stubLogout(500)

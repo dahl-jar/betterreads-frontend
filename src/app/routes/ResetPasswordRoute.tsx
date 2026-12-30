@@ -10,9 +10,9 @@ export function ResetPasswordRoute() {
   const { recheckSession } = useAuth()
   const token = searchParams.get('token')
 
-  function onSuccess() {
-    recheckSession()
-    void navigate('/login')
+  async function onSuccess() {
+    await recheckSession()
+    await navigate('/login')
   }
 
   return (
