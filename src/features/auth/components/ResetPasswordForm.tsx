@@ -21,7 +21,7 @@ type ResetPasswordFormValues = z.infer<typeof resetPasswordFormSchema>
 
 type ResetPasswordFormProps = {
   token: string
-  onSuccess: () => void
+  onSuccess: () => Promise<void>
 }
 
 export function ResetPasswordForm({ token, onSuccess }: ResetPasswordFormProps) {
@@ -32,7 +32,7 @@ export function ResetPasswordForm({ token, onSuccess }: ResetPasswordFormProps) 
 
   const onSubmit = async (values: ResetPasswordFormValues) => {
     await resetPassword({ token, newPassword: values.newPassword })
-    onSuccess()
+    await onSuccess()
   }
 
   return (

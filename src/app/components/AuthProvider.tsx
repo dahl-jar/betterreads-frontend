@@ -18,6 +18,10 @@ import { type CurrentUser, type LoginInput } from '@/types/auth'
 
 const UNAUTHORIZED = 401
 
+function isUnauthorized(error: unknown): boolean {
+  return error instanceof ApiError && error.status === UNAUTHORIZED
+}
+
 export function AuthProvider({ children }: { children: ReactNode }): React.JSX.Element {
   const [user, setUser] = useState<CurrentUser | undefined>(undefined)
   const [status, setStatus] = useState<AuthStatus>('loading')
@@ -33,46 +37,72 @@ export function AuthProvider({ children }: { children: ReactNode }): React.JSX.E
     setStatus('loading')
   }, [])
 
-  useEffect(() => {
-    async function restore(): Promise<void> {
-      const version = readSessionVersion()
-      const reader = await getProfile().catch(() => undefined)
+  const restore = useCallback(() => {
+    const version = readSessionVersion()
+    void getProfile()
+      .catch(() => undefined)
+      .then((reader) => {
+        if (version === readSessionVersion()) {
+          showReader(reader)
+        }
+      })
+  }, [showReader])
+
+  const reloadSession = useCallback(() => {
+    startSession()
+    restore()
+  }, [restore, startSession])
+
+  const recheckSession = useCallback(async () => {
+    const version = readSessionVersion()
+    try {
+      const reader = await getProfile()
       if (version === readSessionVersion()) {
         showReader(reader)
       }
+    } catch (error: unknown) {
+      if (version === readSessionVersion() && isUnauthorized(error)) {
+        advanceSessionVersion()
+        showReader(undefined)
+        notifySessionChanged()
+      }
     }
+  }, [showReader])
 
+  useEffect(() => {
     setRefreshHandler(async () => {
       const version = readSessionVersion()
       try {
         await refreshRequest()
       } catch (error: unknown) {
-        if (
-          version === readSessionVersion() &&
-          error instanceof ApiError &&
-          error.status === UNAUTHORIZED
-        ) {
+        if (version === readSessionVersion() && isUnauthorized(error)) {
           showReader(undefined)
         }
         throw error
       }
     })
-    const unsubscribe = subscribeToSessionChanges(() => {
-      startSession()
-      void restore()
-    })
-    void restore()
+    const unsubscribe = subscribeToSessionChanges(reloadSession)
+    restore()
 
     return () => {
       unsubscribe()
       setRefreshHandler(undefined)
       advanceSessionVersion()
     }
-  }, [showReader, startSession])
+  }, [reloadSession, restore, showReader])
 
   const login = useCallback(
     async (input: LoginInput) => {
-      await loginRequest(input)
+      advanceSessionVersion()
+      const loginVersion = readSessionVersion()
+      try {
+        await loginRequest(input)
+      } catch (error: unknown) {
+        if (status === 'loading' && loginVersion === readSessionVersion()) {
+          restore()
+        }
+        throw error
+      }
       startSession()
       notifySessionChanged()
       const version = readSessionVersion()
@@ -88,7 +118,7 @@ export function AuthProvider({ children }: { children: ReactNode }): React.JSX.E
         throw new Error('Could not load profile', { cause })
       }
     },
-    [showReader, startSession],
+    [restore, showReader, startSession, status],
   )
 
   const endSession = useCallback(() => {
@@ -109,8 +139,8 @@ export function AuthProvider({ children }: { children: ReactNode }): React.JSX.E
   }, [endSession])
 
   const value = useMemo(
-    () => ({ user, status, login, logout, deleteAccount }),
-    [user, status, login, logout, deleteAccount],
+    () => ({ user, status, login, logout, deleteAccount, recheckSession }),
+    [user, status, login, logout, deleteAccount, recheckSession],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

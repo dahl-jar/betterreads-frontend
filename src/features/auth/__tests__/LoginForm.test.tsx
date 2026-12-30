@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { setRefreshHandler } from '@/lib/api/client'
 import { SESSION_REPLY, stubSignedIn, stubSignedOut } from '@/testing/authHandlers'
@@ -15,12 +15,6 @@ const CREDENTIALS = { identifier: 'user@example.com', password: 'opensesame' }
 const VERIFY_MESSAGE = 'Verify your email to log in. Send a new verification email'
 
 const VERIFY_LINK = { name: /send a new verification email/i }
-
-function renderForm() {
-  const onSuccess = vi.fn()
-  const { user } = renderWithProviders(<LoginForm onSuccess={onSuccess} />)
-  return { user, onSuccess }
-}
 
 async function submit(user: ReturnType<typeof renderWithProviders>['user']) {
   await user.type(screen.getByLabelText(/email or username/i), CREDENTIALS.identifier)
@@ -75,26 +69,24 @@ describe('LoginForm', () => {
     { state: 'unticked', remember: false },
   ])('should send remember=$remember when the box is $state', async ({ remember }) => {
     const loginBody = captureLoginBody()
-    const { user, onSuccess } = renderForm()
+    const { user } = renderWithProviders(<LoginForm />)
 
     if (!remember) {
       await user.click(screen.getByRole('checkbox', { name: /remember me/i }))
     }
     await submit(user)
 
-    await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1))
-    expect(loginBody()).toEqual({ ...CREDENTIALS, remember })
+    await waitFor(() => expect(loginBody()).toEqual({ ...CREDENTIALS, remember }))
   })
 
   it('should ask the reader to verify their email when the account is unverified', async () => {
     server.use(http.post(`${BASE}/login`, () => loginProblem(403, 'Verify your email to log in')))
-    const { user, onSuccess } = renderForm()
+    const { user } = renderWithProviders(<LoginForm />)
 
     await submit(user)
 
     await expectAlert(VERIFY_MESSAGE)
     expect(screen.getByRole('link', VERIFY_LINK)).toHaveAttribute('href', '/verify-email')
-    expect(onSuccess).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -120,11 +112,10 @@ describe('LoginForm', () => {
     },
   ])('should show the login message when $reason', async ({ response, message }) => {
     server.use(http.post(`${BASE}/login`, response))
-    const { user, onSuccess } = renderForm()
+    const { user } = renderWithProviders(<LoginForm />)
 
     await submit(user)
 
     await expectAlert(message)
-    expect(onSuccess).not.toHaveBeenCalled()
   })
 })
