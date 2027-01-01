@@ -41,12 +41,14 @@ export function ResetPasswordForm({ token, onSuccess }: ResetPasswordFormProps) 
         name="newPassword"
         label="New password"
         type="password"
+        disabled={form.formState.isSubmitting}
         autoComplete="new-password"
       />
       <TextField<ResetPasswordFormValues>
         name="confirmPassword"
         label="Confirm password"
         type="password"
+        disabled={form.formState.isSubmitting}
         autoComplete="new-password"
       />
       <Button type="submit" className="w-full" disabled={form.formState.isSubmitting}>

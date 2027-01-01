@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Navigate } from 'react-router-dom'
 
 import { AuthenticatedPage } from '@/app/components/AuthenticatedPage'
 import { Button } from '@/components/ui/button'
@@ -12,9 +12,13 @@ type PasswordEditor = 'closed' | 'open' | 'saved'
 const PASSWORD_MASK = '••••••••••'
 
 export function SettingsRoute() {
-  const navigate = useNavigate()
   const { user } = useAuth()
   const [passwordEditor, setPasswordEditor] = useState<PasswordEditor>('closed')
+  const [accountDeleted, setAccountDeleted] = useState(false)
+
+  if (accountDeleted) {
+    return <Navigate to="/" replace />
+  }
 
   return (
     <AuthenticatedPage>
@@ -62,7 +66,7 @@ export function SettingsRoute() {
           </dl>
         </section>
       ) : null}
-      <DeleteAccountSection onDeleted={() => void navigate('/', { replace: true })} />
+      <DeleteAccountSection onDeleted={() => setAccountDeleted(true)} />
     </AuthenticatedPage>
   )
 }
