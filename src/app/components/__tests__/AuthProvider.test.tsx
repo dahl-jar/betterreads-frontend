@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { useAuth } from '@/hooks/useAuth'
 import { ApiError, apiGet, setRefreshHandler } from '@/lib/api/client'
 import { clearDrafts, readDraft, writeDraft } from '@/lib/draftStore'
-import { SESSION_REPLY, stubSignedIn, stubSignedOut } from '@/testing/authHandlers'
+import { PROFILE_URL, SESSION_REPLY, stubSignedIn, stubSignedOut } from '@/testing/authHandlers'
 import { holdResponse } from '@/testing/holdResponse'
 import auth from '@/testing/mocks/auth.json'
 import draft from '@/testing/mocks/draft.json'
@@ -102,7 +102,7 @@ function stubLogout(status: number) {
 }
 
 function stubOtherReader() {
-  server.use(http.get(`${BASE}/me`, () => HttpResponse.json({ data: OTHER_READER })))
+  server.use(http.get(PROFILE_URL, () => HttpResponse.json({ data: OTHER_READER })))
 }
 
 function holdStartup() {
@@ -110,7 +110,7 @@ function holdStartup() {
   const response = holdResponse()
   server.use(
     http.get(
-      `${BASE}/me`,
+      PROFILE_URL,
       async () => {
         started.release()
         await response.held
@@ -147,14 +147,14 @@ function holdFailedLogin() {
 }
 
 function stubProfileOutage() {
-  server.use(http.get(`${BASE}/me`, () => new HttpResponse(null, { status: 500 })))
+  server.use(http.get(PROFILE_URL, () => new HttpResponse(null, { status: 500 })))
 }
 
 function holdFailedProfile() {
   const response = holdResponse()
   server.use(
     http.post(`${BASE}/login`, () => HttpResponse.json(SESSION_REPLY)),
-    http.get(`${BASE}/me`, async () => {
+    http.get(PROFILE_URL, async () => {
       await response.held
       return new HttpResponse(null, { status: 500 })
     }),

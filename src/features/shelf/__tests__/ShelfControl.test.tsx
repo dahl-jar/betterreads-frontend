@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { useAuth } from '@/hooks/useAuth'
 import { setRefreshHandler } from '@/lib/api/client'
-import { stubSignedIn, stubSignedOut } from '@/testing/authHandlers'
+import { PROFILE_URL, stubSignedIn, stubSignedOut } from '@/testing/authHandlers'
 import { holdResponse } from '@/testing/holdResponse'
 import auth from '@/testing/mocks/auth.json'
 import shelfEntry from '@/testing/mocks/shelf-entry.json'
@@ -62,7 +62,7 @@ async function switchShelfReader() {
   const tab = new BroadcastChannel('betterreads:session')
   onTestFinished(() => tab.close())
   server.use(
-    http.get(`${AUTH_BASE}/me`, () =>
+    http.get(PROFILE_URL, () =>
       HttpResponse.json({ data: { ...auth.data, username: 'otheruser' } }),
     ),
     http.get(SHELF_BASE, () => HttpResponse.json({ data: [READ_ENTRY] })),
@@ -131,7 +131,7 @@ describe('ShelfControl', () => {
     const nextShelf = holdResponse()
     let nextShelfRequested = false
     server.use(
-      http.get(`${AUTH_BASE}/me`, async () => {
+      http.get(PROFILE_URL, async () => {
         await nextProfile.held
         return HttpResponse.json({ data: { ...auth.data, username: 'otheruser' } })
       }),

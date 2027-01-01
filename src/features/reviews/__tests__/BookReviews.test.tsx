@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, onTestFinished } from 'vitest'
 
 import { setRefreshHandler } from '@/lib/api/client'
 import { clearDrafts, readDraft, writeDraft } from '@/lib/draftStore'
-import { stubSignedIn, stubSignedOut } from '@/testing/authHandlers'
+import { PROFILE_URL, stubSignedIn, stubSignedOut } from '@/testing/authHandlers'
 import { holdResponse } from '@/testing/holdResponse'
 import auth from '@/testing/mocks/auth.json'
 import draft from '@/testing/mocks/draft.json'
@@ -74,7 +74,7 @@ async function switchReader() {
   const tab = new BroadcastChannel('betterreads:session')
   onTestFinished(() => tab.close())
   server.use(
-    http.get(`${BASE}/auth/me`, () =>
+    http.get(PROFILE_URL, () =>
       HttpResponse.json({ data: { ...auth.data, username: 'otheruser' } }),
     ),
   )

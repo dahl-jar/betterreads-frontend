@@ -4,7 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AuthenticatedPage } from '@/app/components/AuthenticatedPage'
 import { setRefreshHandler } from '@/lib/api/client'
-import { SESSION_REPLY, stubLogin, stubSignedIn, stubSignedOut } from '@/testing/authHandlers'
+import {
+  PROFILE_URL,
+  SESSION_REPLY,
+  stubLogin,
+  stubSignedIn,
+  stubSignedOut,
+} from '@/testing/authHandlers'
 import { stubEmptyBookList } from '@/testing/bookHandlers'
 import { CurrentLocation } from '@/testing/CurrentLocation'
 import { holdResponse } from '@/testing/holdResponse'
@@ -66,7 +72,7 @@ function stubLoginWithHeldProfile() {
   const requested = vi.fn()
   server.use(
     http.post(`${AUTH_BASE}/login`, () => HttpResponse.json(SESSION_REPLY)),
-    http.get(`${AUTH_BASE}/me`, async () => {
+    http.get(PROFILE_URL, async () => {
       requested()
       await held
       return new HttpResponse(null, { status: 401 })
@@ -79,14 +85,14 @@ function stubStartupProfileDuringLogin() {
   const startup = holdResponse()
   server.use(
     http.get(
-      `${AUTH_BASE}/me`,
+      PROFILE_URL,
       async () => {
         await startup.held
         return HttpResponse.json(auth)
       },
       { once: true },
     ),
-    http.get(`${AUTH_BASE}/me`, () => new HttpResponse(null, { status: 500 })),
+    http.get(PROFILE_URL, () => new HttpResponse(null, { status: 500 })),
     http.post(`${AUTH_BASE}/login`, async () => {
       startup.release()
       await delay(SLOW_ANSWER_MS)

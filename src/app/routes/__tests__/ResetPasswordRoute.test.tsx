@@ -3,7 +3,7 @@ import { Route, Routes } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 
 import { useAuth } from '@/hooks/useAuth'
-import { stubSignedIn, stubSignedOut } from '@/testing/authHandlers'
+import { PROFILE_URL, stubSignedIn, stubSignedOut } from '@/testing/authHandlers'
 import { stubEmptyBookList } from '@/testing/bookHandlers'
 import { server } from '@/testing/msw-server'
 import { openTab } from '@/testing/openTab'
@@ -14,7 +14,6 @@ import { LoginRoute } from '../LoginRoute'
 import { ResetPasswordRoute } from '../ResetPasswordRoute'
 
 const RESET_URL = 'http://localhost:8080/api/v1/auth/reset-password'
-const PROFILE_URL = 'http://localhost:8080/api/v1/auth/me'
 const SLOW_ANSWER_MS = 50
 
 function stubRevokedSession() {
