@@ -1,5 +1,9 @@
 import { z } from 'zod'
 
+const EMAIL_MAX = 254
+
+export const INVALID_EMAIL_MESSAGE = 'Enter a valid email with a domain, like name@example.com'
+
 export const emailSchema = z
-  .email('Enter a valid email with a domain, like name@example.com')
-  .max(255, 'Email must be at most 255 characters')
+  .email(INVALID_EMAIL_MESSAGE)
+  .max(EMAIL_MAX, `Email must be at most ${EMAIL_MAX} characters`)

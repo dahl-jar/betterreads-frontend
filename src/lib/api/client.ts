@@ -343,7 +343,11 @@ export async function apiPut(
   return envelope.data
 }
 
-export async function apiDelete(path: string, options: RequestOptions = {}): Promise<unknown> {
-  const envelope = await request(path, 'DELETE', options)
+export async function apiDelete(
+  path: string,
+  options: RequestOptions = {},
+  body?: unknown,
+): Promise<unknown> {
+  const envelope = await request(path, 'DELETE', options, body)
   return envelope.data
 }

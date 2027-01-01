@@ -13,7 +13,13 @@ const SESSION_ROUTES = new Set([
   'POST /api/v1/auth/login',
   'POST /api/v1/auth/refresh',
   'POST /api/v1/auth/logout',
+  'POST /api/v1/auth/register',
+  'POST /api/v1/auth/verify-email',
+  'POST /api/v1/auth/forgot-password',
+  'POST /api/v1/auth/reset-password',
   'GET /api/v1/auth/profile',
+  'PUT /api/v1/auth/password',
+  'DELETE /api/v1/auth/profile',
 ])
 
 const BROWSER_USER_AGENT =

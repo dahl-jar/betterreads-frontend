@@ -39,12 +39,12 @@ const QUESTIONS: Question[] = [
     question: 'How do I delete my account?',
     answer: (
       <>
-        Go to Settings and choose Delete my account. It can&apos;t be undone, and your data is
-        removed after 30 days. The{' '}
+        In Settings, choose Delete my account and enter your password. You can’t undo this. We
+        remove your data after 30 days. See the{' '}
         <Link to="/privacy" className="font-semibold text-brand underline underline-offset-2">
           privacy policy
-        </Link>{' '}
-        has the details.
+        </Link>
+        .
       </>
     ),
   },

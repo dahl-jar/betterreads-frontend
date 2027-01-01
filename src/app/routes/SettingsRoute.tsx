@@ -2,7 +2,6 @@ import { type ReactNode, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
 import { AuthenticatedPage } from '@/app/components/AuthenticatedPage'
-import { ReadIcon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { ChangePasswordForm } from '@/features/auth/components/ChangePasswordForm'
 import { DeleteAccountSection } from '@/features/auth/components/DeleteAccountSection'
@@ -27,18 +26,7 @@ export function SettingsRoute() {
           </h2>
           <dl className="divide-y divide-rule px-5">
             <SettingsRow term="Username" detail={`@${user.username}`} />
-            <SettingsRow
-              term="Email"
-              detail={user.email}
-              action={
-                user.emailVerified ? (
-                  <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-read">
-                    <ReadIcon className="size-4" />
-                    Verified
-                  </span>
-                ) : null
-              }
-            />
+            <SettingsRow term="Email" detail={user.email} />
             <SettingsRow
               term="Password"
               detail={
