@@ -13,7 +13,8 @@ import {
   setRefreshHandler,
 } from '../client'
 
-const PROTECTED_URL = 'http://localhost:8080/api/v1/auth/me'
+const PROTECTED_PATH = '/api/v1/auth/profile'
+const PROTECTED_URL = `http://localhost:8080${PROTECTED_PATH}`
 const LIST_URL = 'http://localhost:8080/api/v1/books'
 
 function stubProtectedReads(denials: number): () => number {
@@ -70,7 +71,7 @@ describe('request timeout', () => {
     const heldRequest = holdProtectedRequest()
 
     const result = apiGet(
-      '/api/v1/auth/me',
+      PROTECTED_PATH,
       callerController ? { signal: callerController.signal } : {},
     )
     void result.catch(() => undefined)
@@ -90,7 +91,7 @@ describe('apiGet auth refresh', () => {
     const handler = vi.fn(() => pending.held)
     setRefreshHandler(handler)
 
-    const requests = Promise.all([apiGet('/api/v1/auth/me'), apiGet('/api/v1/auth/me')])
+    const requests = Promise.all([apiGet(PROTECTED_PATH), apiGet(PROTECTED_PATH)])
     await vi.waitFor(() => expect(reads()).toBe(2))
     pending.release()
 
@@ -104,7 +105,7 @@ describe('apiGet auth refresh', () => {
     const handler = vi.fn(() => Promise.resolve())
     setRefreshHandler(handler)
 
-    const result = apiGet('/api/v1/auth/me')
+    const result = apiGet(PROTECTED_PATH)
 
     await expect(result).rejects.toBeInstanceOf(ApiError)
     expect(handler).toHaveBeenCalledTimes(1)

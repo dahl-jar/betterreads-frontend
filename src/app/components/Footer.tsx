@@ -58,7 +58,7 @@ export function Footer() {
       </div>
       <div className="mx-auto max-w-6xl border-t border-rule px-5 py-6 text-xs text-fg-3">
         <p>
-          We set one cookie to keep you signed in. We use no tracking or advertising cookies. See
+          We set two cookies to keep you signed in. We use no tracking or advertising cookies. See
           the cookie policy for details.
         </p>
         <p className="mt-2">© {CURRENT_YEAR} BetterReads.</p>

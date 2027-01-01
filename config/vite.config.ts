@@ -13,10 +13,9 @@ const SESSION_ROUTES = new Set([
   'POST /api/v1/auth/login',
   'POST /api/v1/auth/refresh',
   'POST /api/v1/auth/logout',
-  'GET /api/v1/auth/me',
+  'GET /api/v1/auth/profile',
 ])
 
-/** Prevents bot checks from blocking requests sent by the dev proxy. */
 const BROWSER_USER_AGENT =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 ' +
   '(KHTML, like Gecko) Chrome/148.0.0.0 Safari/537.36'
