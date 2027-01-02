@@ -3,25 +3,22 @@ import { beforeEach, describe, expect, it } from 'vitest'
 
 import { stubSignedOut } from '@/testing/authHandlers'
 import { server } from '@/testing/msw-server'
-import { renderWithProviders, screen, waitFor } from '@/testing/test-utils'
+import { renderWithProviders, screen } from '@/testing/test-utils'
 
 import { ForgotPasswordForm } from '../components/ForgotPasswordForm'
-import { ResendVerificationForm } from '../components/ResendVerificationForm'
 
-const AUTH_URL = 'http://localhost:8080/api/v1/auth'
-const FORGOT_URL = `${AUTH_URL}/forgot-password`
+const FORGOT_URL = 'http://localhost:8080/api/v1/auth/forgot-password'
 const KNOWN_EMAIL = 'known@example.com'
 
-function recordRequests(status = 204, url = FORGOT_URL) {
-  const emails: string[] = []
+function recordRequests() {
+  const requests: unknown[] = []
   server.use(
-    http.post(url, async ({ request }) => {
-      const body = (await request.json()) as { email: string }
-      emails.push(body.email)
-      return new HttpResponse(null, { status })
+    http.post(FORGOT_URL, async ({ request }) => {
+      requests.push(await request.json())
+      return new HttpResponse(null, { status: 204 })
     }),
   )
-  return emails
+  return requests
 }
 
 async function requestReset(email: string) {
@@ -33,49 +30,39 @@ async function requestReset(email: string) {
 beforeEach(stubSignedOut)
 
 describe('ForgotPasswordForm', () => {
-  it.each([
-    {
-      name: 'the forgot password form',
-      form: <ForgotPasswordForm />,
-      url: FORGOT_URL,
-      button: /send reset link/i,
-      message: 'If that email has an account, a reset link is on its way. Check your inbox.',
-    },
-    {
-      name: 'the resend verification form',
-      form: <ResendVerificationForm>{null}</ResendVerificationForm>,
-      url: `${AUTH_URL}/resend-verification`,
-      button: /resend verification/i,
-      message: 'If that email needs verifying, a new link is on its way. Check your inbox.',
-    },
-  ])('should confirm the request from $name', async ({ form, url, button, message }) => {
-    const emails = recordRequests(204, url)
-    const { user } = renderWithProviders(form)
-    await user.type(screen.getByLabelText(/email/i), KNOWN_EMAIL)
-    await user.click(screen.getByRole('button', { name: button }))
-
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(message))
-    expect(emails).toEqual([KNOWN_EMAIL])
-  })
-
-  it('should not submit an address without a valid domain', async () => {
-    const emails = recordRequests()
-
-    await requestReset('not-an-email')
-
-    await waitFor(() => expect(screen.getByText(/valid email/i)).toBeInTheDocument())
-    expect(emails).toEqual([])
-  })
-
-  it('should confirm a failed request', async () => {
-    recordRequests(500)
+  it('should confirm the reset request', async () => {
+    const requests = recordRequests()
 
     await requestReset(KNOWN_EMAIL)
 
-    await waitFor(() =>
-      expect(screen.getByRole('status')).toHaveTextContent(
-        'If that email has an account, a reset link is on its way. Check your inbox.',
-      ),
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'If that email has an account, a reset link is on its way. Check your inbox.',
     )
+    expect(requests).toEqual([{ email: KNOWN_EMAIL }])
+  })
+
+  it.each([
+    [
+      'throttled',
+      () => new HttpResponse(null, { status: 429 }),
+      'Too many attempts. Try again later.',
+    ],
+    [
+      'offline',
+      () => HttpResponse.error(),
+      'Connection lost. We couldn’t confirm the result. Check your connection.',
+    ],
+    [
+      'unavailable',
+      () => new HttpResponse(null, { status: 500 }),
+      'Could not send the email. Try again.',
+    ],
+  ] as const)('should report failed requests when %s', async (_reason, respond, message) => {
+    server.use(http.post(FORGOT_URL, respond))
+
+    await requestReset(KNOWN_EMAIL)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(message)
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 })

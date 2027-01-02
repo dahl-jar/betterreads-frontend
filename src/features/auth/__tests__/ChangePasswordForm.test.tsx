@@ -1,20 +1,30 @@
 import { http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { useAuth } from '@/hooks/useAuth'
 import { setRefreshHandler } from '@/lib/api/client'
-import { stubSignedIn } from '@/testing/authHandlers'
+import { PROFILE_URL, SESSION_REPLY, stubSignedIn } from '@/testing/authHandlers'
+import auth from '@/testing/mocks/auth.json'
 import { server } from '@/testing/msw-server'
 import { CURRENT_PASSWORD, NEW_PASSWORD } from '@/testing/passwords'
-import { renderWithProviders, screen } from '@/testing/test-utils'
+import { renderWithProviders, screen, waitFor } from '@/testing/test-utils'
 
 import { ChangePasswordForm } from '../components/ChangePasswordForm'
 
-const PASSWORD_URL = 'http://localhost:8080/api/v1/auth/me/password'
+const PASSWORD_URL = 'http://localhost:8080/api/v1/auth/password'
+
+function Reader() {
+  const { user } = useAuth()
+  return <span>{user?.username}</span>
+}
 
 function renderForm() {
   const onSuccess = vi.fn()
   const rendered = renderWithProviders(
-    <ChangePasswordForm onSuccess={onSuccess} onCancel={vi.fn()} />,
+    <>
+      <Reader />
+      <ChangePasswordForm onSuccess={onSuccess} onCancel={vi.fn()} />
+    </>,
   )
   return { onSuccess, ...rendered }
 }
@@ -43,6 +53,35 @@ function recordChange() {
   return sent
 }
 
+function expireAccessOnChange() {
+  const events: unknown[] = []
+  server.use(
+    http.put(PASSWORD_URL, async ({ request }) => {
+      events.push(await request.json())
+      server.use(
+        http.get(
+          PROFILE_URL,
+          () => {
+            events.push('expired')
+            return new HttpResponse(null, { status: 401 })
+          },
+          { once: true },
+        ),
+        http.post('http://localhost:8080/api/v1/auth/refresh', () => {
+          events.push('refresh')
+          return HttpResponse.json(SESSION_REPLY)
+        }),
+        http.get(PROFILE_URL, () => {
+          events.push('profile')
+          return HttpResponse.json(auth)
+        }),
+      )
+      return new HttpResponse(null, { status: 204 })
+    }),
+  )
+  return events
+}
+
 beforeEach(stubSignedIn)
 
 afterEach(() => {
@@ -50,6 +89,25 @@ afterEach(() => {
 })
 
 describe('ChangePasswordForm', () => {
+  it('should renew access after saving', async () => {
+    const events = expireAccessOnChange()
+    const { user, onSuccess } = renderForm()
+    await screen.findByText(auth.data.username)
+    onSuccess.mockImplementation(() => events.push('saved'))
+
+    await fillAndSave(user)
+
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledOnce())
+    expect(events).toEqual([
+      { currentPassword: CURRENT_PASSWORD, newPassword: NEW_PASSWORD },
+      'expired',
+      'refresh',
+      'profile',
+      'saved',
+    ])
+    expect(screen.getByText(auth.data.username)).toBeInTheDocument()
+  })
+
   it('should not send when the new passwords differ', async () => {
     const sent = recordChange()
     const { user } = renderForm()

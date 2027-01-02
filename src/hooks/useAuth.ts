@@ -4,13 +4,14 @@ import { type CurrentUser, type LoginInput } from '@/types/auth'
 
 export type AuthStatus = 'loading' | 'authenticated' | 'anonymous'
 
-export type AuthContextValue = {
+type AuthContextValue = {
   user: CurrentUser | undefined
   status: AuthStatus
   recheckSession: () => Promise<void>
   login: (input: LoginInput) => Promise<void>
   logout: () => Promise<void>
-  deleteAccount: () => Promise<void>
+  deleteAccount: (currentPassword: string) => Promise<void>
+  endSession: () => void
 }
 
 export const AuthContext = createContext<AuthContextValue | undefined>(undefined)

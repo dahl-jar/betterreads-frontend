@@ -1,5 +1,9 @@
 import { apiDelete } from '@/lib/api/client'
 
-export async function deleteAccount(): Promise<void> {
-  await apiDelete('/api/v1/auth/me')
+import { withSessionLock } from './sessionLock'
+
+export async function deleteAccount(currentPassword: string): Promise<void> {
+  await withSessionLock(async () => {
+    await apiDelete('/api/v1/auth/profile', { retry: false, refresh: false }, { currentPassword })
+  })
 }

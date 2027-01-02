@@ -133,14 +133,17 @@ export function AuthProvider({ children }: { children: ReactNode }): React.JSX.E
     endSession()
   }, [endSession])
 
-  const deleteAccount = useCallback(async () => {
-    await deleteAccountRequest()
-    endSession()
-  }, [endSession])
+  const deleteAccount = useCallback(
+    async (currentPassword: string) => {
+      await deleteAccountRequest(currentPassword)
+      endSession()
+    },
+    [endSession],
+  )
 
   const value = useMemo(
-    () => ({ user, status, login, logout, deleteAccount, recheckSession }),
-    [user, status, login, logout, deleteAccount, recheckSession],
+    () => ({ user, status, login, logout, deleteAccount, endSession, recheckSession }),
+    [user, status, login, logout, deleteAccount, endSession, recheckSession],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

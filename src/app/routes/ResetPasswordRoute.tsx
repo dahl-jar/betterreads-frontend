@@ -7,12 +7,12 @@ import { useAuth } from '@/hooks/useAuth'
 export function ResetPasswordRoute() {
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
-  const { recheckSession } = useAuth()
+  const { endSession } = useAuth()
   const token = searchParams.get('token')
 
   async function onSuccess() {
-    await recheckSession()
-    await navigate('/login')
+    endSession()
+    await navigate('/login', { replace: true, state: { accountResult: 'reset' } })
   }
 
   return (

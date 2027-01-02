@@ -132,7 +132,7 @@ export const routes: RouteObject[] = [
             element: lazyElement(
               () => import('./routes/VerifyEmailRoute'),
               'VerifyEmailRoute',
-              'Verify email',
+              'Finish creating your account',
             ),
           },
         ],

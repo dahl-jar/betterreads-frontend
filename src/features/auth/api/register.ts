@@ -1,7 +1,7 @@
-import { apiPostIgnoringResponse } from '@/lib/api/client'
+import { apiPost } from '@/lib/api/client'
 
-import { type RegisterInput } from './schemas'
+import { type EmailRequestInput } from './schemas'
 
-export async function register(input: RegisterInput): Promise<void> {
-  await apiPostIgnoringResponse('/api/v1/auth/register', input)
+export async function register(input: EmailRequestInput): Promise<void> {
+  await apiPost('/api/v1/auth/register', input, { refresh: false })
 }

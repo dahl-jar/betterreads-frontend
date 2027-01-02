@@ -1,14 +1,13 @@
 import { z } from 'zod'
 
-import { type CurrentUser, type LoginInput, type RegisterInput } from '@/types/auth'
+import { type CurrentUser, type LoginInput } from '@/types/auth'
 
 const currentUserSchema = z.object({
   username: z.string(),
   email: z.string(),
-  emailVerified: z.boolean(),
 })
 
-export type ForgotPasswordInput = {
+export type EmailRequestInput = {
   email: string
 }
 
@@ -24,13 +23,11 @@ export type ChangePasswordInput = {
 
 export type VerifyEmailInput = {
   token: string
+  username: string
+  password: string
 }
 
-export type ResendVerificationInput = {
-  email: string
-}
-
-export type { CurrentUser, LoginInput, RegisterInput }
+export type { CurrentUser, LoginInput }
 
 export function parseCurrentUser(raw: unknown): CurrentUser {
   return currentUserSchema.parse(raw)

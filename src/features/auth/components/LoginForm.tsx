@@ -24,9 +24,9 @@ const LOGIN_MESSAGES: Record<LoginFailure, ReactNode> = {
   credentials: 'Email, username, or password is incorrect. Try again.',
   unverified: (
     <>
-      Verify your email to log in.{' '}
-      <Link to="/verify-email" className="font-semibold text-brand">
-        Send a new verification email
+      Reset your password to verify your email.{' '}
+      <Link to="/forgot-password" className="font-semibold text-brand">
+        Forgot password
       </Link>
     </>
   ),

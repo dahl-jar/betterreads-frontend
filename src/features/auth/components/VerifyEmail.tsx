@@ -1,65 +1,67 @@
-import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { useForm } from 'react-hook-form'
+import { z } from 'zod'
 
 import { Button } from '@/components/ui/button'
-import { SHELF_PATH } from '@/lib/shelfPath'
 
 import { verifyEmail } from '../api/verifyEmail'
 
-import { AuthStatus } from './AuthStatus'
-import { ResendVerificationForm } from './ResendVerificationForm'
+import { AuthForm } from './AuthForm'
+import { confirmationMatches, passwordSchema } from './passwordSchema'
+import { TextField } from './TextField'
+import { usernameSchema } from './usernameSchema'
 
-type VerificationState = 'verifying' | 'verified' | 'failed'
+const signupSchema = z
+  .object({
+    username: usernameSchema,
+    password: passwordSchema,
+    confirmPassword: z.string(),
+  })
+  .refine(...confirmationMatches('password'))
+
+type SignupValues = z.infer<typeof signupSchema>
 
 type VerifyEmailProps = {
   token: string
+  onSuccess: () => Promise<void>
 }
 
-export function VerifyEmail({ token }: VerifyEmailProps) {
-  const [state, setState] = useState<VerificationState>('verifying')
+export function VerifyEmail({ token, onSuccess }: VerifyEmailProps) {
+  const form = useForm<SignupValues>({
+    resolver: zodResolver(signupSchema),
+    defaultValues: { username: '', password: '', confirmPassword: '' },
+  })
 
-  useEffect(() => {
-    let active = true
-    verifyEmail({ token })
-      .then(() => {
-        if (active) {
-          setState('verified')
-        }
-      })
-      .catch(() => {
-        if (active) {
-          setState('failed')
-        }
-      })
-    return () => {
-      active = false
-    }
-  }, [token])
-
-  if (state === 'verifying') {
-    return (
-      <p role="status" className="text-sm text-fg-2">
-        Verifying your email…
-      </p>
-    )
-  }
-
-  if (state === 'verified') {
-    return (
-      <div className="space-y-5">
-        <AuthStatus tone="success">Email verified. You are all set.</AuthStatus>
-        <Button asChild className="w-full no-underline">
-          <Link to={SHELF_PATH}>Go to My books</Link>
-        </Button>
-      </div>
-    )
+  const onSubmit = async ({ username, password }: SignupValues) => {
+    await verifyEmail({ token, username, password })
+    await onSuccess()
   }
 
   return (
-    <ResendVerificationForm>
-      <AuthStatus tone="error">
-        We couldn&apos;t verify that link. It may be invalid or expired. Request a new one below.
-      </AuthStatus>
-    </ResendVerificationForm>
+    <AuthForm form={form} onSubmit={onSubmit} action="signup">
+      <TextField<SignupValues>
+        name="username"
+        label="Username"
+        disabled={form.formState.isSubmitting}
+        autoComplete="username"
+      />
+      <TextField<SignupValues>
+        name="password"
+        label="Password"
+        type="password"
+        disabled={form.formState.isSubmitting}
+        autoComplete="new-password"
+      />
+      <TextField<SignupValues>
+        name="confirmPassword"
+        label="Confirm password"
+        type="password"
+        disabled={form.formState.isSubmitting}
+        autoComplete="new-password"
+      />
+      <Button type="submit" className="w-full" disabled={form.formState.isSubmitting}>
+        Create account
+      </Button>
+    </AuthForm>
   )
 }

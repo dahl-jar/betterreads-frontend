@@ -1,9 +1,9 @@
-import { delay, http, HttpResponse } from 'msw'
+import { http, HttpResponse } from 'msw'
 import { Route, Routes } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 
 import { useAuth } from '@/hooks/useAuth'
-import { PROFILE_URL, stubSignedIn, stubSignedOut } from '@/testing/authHandlers'
+import { PROFILE_URL, stubSignedIn } from '@/testing/authHandlers'
 import { stubEmptyBookList } from '@/testing/bookHandlers'
 import { server } from '@/testing/msw-server'
 import { openTab } from '@/testing/openTab'
@@ -14,18 +14,6 @@ import { LoginRoute } from '../LoginRoute'
 import { ResetPasswordRoute } from '../ResetPasswordRoute'
 
 const RESET_URL = 'http://localhost:8080/api/v1/auth/reset-password'
-const SLOW_ANSWER_MS = 50
-
-function stubRevokedSession() {
-  stubSignedOut()
-  server.use(
-    http.get(PROFILE_URL, async () => {
-      await delay(SLOW_ANSWER_MS)
-      return new HttpResponse(null, { status: 401 })
-    }),
-  )
-}
-
 function stubProfileOutage() {
   server.use(http.get(PROFILE_URL, () => new HttpResponse(null, { status: 500 })))
 }
@@ -35,12 +23,12 @@ function SessionStatus() {
   return <span>{status}</span>
 }
 
-async function openResetLink(changeSession: () => void) {
+async function openResetLink() {
   stubSignedIn()
   stubEmptyBookList()
   server.use(
     http.post(RESET_URL, () => {
-      changeSession()
+      stubProfileOutage()
       return new HttpResponse(null, { status: 204 })
     }),
   )
@@ -66,28 +54,17 @@ async function resetPassword(user: ReturnType<typeof renderWithProviders>['user'
 }
 
 describe('ResetPasswordRoute', () => {
-  it('should show the login form when a password reset revokes the current session', async () => {
-    const user = await openResetLink(stubRevokedSession)
+  it('should end the session on reset', async () => {
+    const user = await openResetLink()
     const tab = openTab()
 
     await resetPassword(user)
 
     expect(await screen.findByText('anonymous')).toBeInTheDocument()
     expect(await screen.findByLabelText(/email or username/i)).toBeInTheDocument()
-    await waitFor(() => expect(tab.onmessage).toHaveBeenCalled())
-  })
-
-  it.each([
-    { reason: 'the reset is for another account', changeSession: stubSignedIn },
-    { reason: 'the session check gets a server error', changeSession: stubProfileOutage },
-  ])('should keep every tab signed in when $reason', async ({ changeSession }) => {
-    const user = await openResetLink(changeSession)
-    const tab = openTab()
-
-    await resetPassword(user)
-
-    expect(await screen.findByText('Home')).toBeInTheDocument()
-    expect(screen.getByText('authenticated')).toBeInTheDocument()
-    expect(tab.onmessage).not.toHaveBeenCalled()
+    expect(
+      await screen.findByText('Password reset. Log in with your new password.'),
+    ).toBeInTheDocument()
+    await waitFor(() => expect(tab.onmessage).toHaveBeenCalledTimes(1))
   })
 })

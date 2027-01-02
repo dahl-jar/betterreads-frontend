@@ -1,61 +1,63 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { useCallback, useEffect, useId, useState } from 'react'
+import { useForm, useWatch } from 'react-hook-form'
 import { Link } from 'react-router-dom'
+import { z } from 'zod'
 
 import { WarningIcon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { useAuth } from '@/hooks/useAuth'
+
+import { AuthForm } from './AuthForm'
+import { currentPasswordSchema } from './passwordSchema'
+import { TextField } from './TextField'
+
+const deleteSchema = z.object({ currentPassword: currentPasswordSchema })
+type DeleteValues = z.infer<typeof deleteSchema>
 
 type DeleteAccountSectionProps = {
   onDeleted: () => void
 }
 
-const CONFIRM_WORD = 'delete'
-
 export function DeleteAccountSection({ onDeleted }: DeleteAccountSectionProps) {
   const { deleteAccount } = useAuth()
   const [open, setOpen] = useState(false)
-  const [typed, setTyped] = useState('')
-  const [deleting, setDeleting] = useState(false)
-  const [error, setError] = useState(false)
-  const inputRef = useRef<HTMLInputElement>(null)
-  const inputId = useId()
-
-  const confirmed = typed.trim().toLowerCase() === CONFIRM_WORD
+  const titleId = useId()
+  const form = useForm<DeleteValues>({
+    resolver: zodResolver(deleteSchema),
+    defaultValues: { currentPassword: '' },
+  })
+  const {
+    reset,
+    setFocus,
+    formState: { isSubmitting },
+  } = form
+  const currentPassword = useWatch({ control: form.control, name: 'currentPassword' })
+  const close = useCallback(() => {
+    if (!isSubmitting) {
+      reset()
+      setOpen(false)
+    }
+  }, [isSubmitting, reset])
 
   useEffect(() => {
-    if (!open) {
-      return
+    if (open) {
+      setFocus('currentPassword')
     }
-    inputRef.current?.focus()
+  }, [open, setFocus])
+
+  useEffect(() => {
+    if (!open) return
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !deleting) {
-        setOpen(false)
-      }
+      if (event.key === 'Escape') close()
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [open, deleting])
+  }, [open, close])
 
-  const close = () => {
-    setOpen(false)
-    setTyped('')
-    setError(false)
-  }
-
-  const onConfirm = async () => {
-    if (!confirmed) {
-      return
-    }
-    setError(false)
-    setDeleting(true)
-    try {
-      await deleteAccount()
-      onDeleted()
-    } catch {
-      setError(true)
-      setDeleting(false)
-    }
+  const onConfirm = async (values: DeleteValues) => {
+    await deleteAccount(values.currentPassword)
+    onDeleted()
   }
 
   return (
@@ -89,10 +91,10 @@ export function DeleteAccountSection({ onDeleted }: DeleteAccountSectionProps) {
           <div
             role="dialog"
             aria-modal="true"
-            aria-labelledby={`${inputId}-title`}
+            aria-labelledby={titleId}
             className="w-full max-w-md rounded-lg border border-rule bg-raised p-6 shadow-xl"
           >
-            <h3 id={`${inputId}-title`} className="font-title text-lg text-fg">
+            <h3 id={titleId} className="font-title text-lg text-fg">
               Delete your account?
             </h3>
             <p className="mt-2 text-sm text-fg-2">
@@ -100,38 +102,28 @@ export function DeleteAccountSection({ onDeleted }: DeleteAccountSectionProps) {
               after 30 days.
             </p>
 
-            <label htmlFor={inputId} className="mt-4 block text-sm text-fg-2">
-              Type <span className="font-semibold text-fg">{CONFIRM_WORD}</span> to confirm
-            </label>
-            <Input
-              id={inputId}
-              ref={inputRef}
-              value={typed}
-              onChange={(event) => setTyped(event.target.value)}
-              autoComplete="off"
-              autoCapitalize="off"
-              spellCheck={false}
-              className="mt-1.5"
-            />
-
-            {error ? (
-              <p role="alert" className="mt-3 text-sm font-medium text-destructive">
-                We couldn&apos;t delete your account just now. Try again in a moment.
-              </p>
-            ) : null}
-
-            <div className="mt-5 flex justify-end gap-3">
-              <Button type="button" variant="outline" onClick={close} disabled={deleting}>
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                variant="destructive"
-                onClick={() => void onConfirm()}
-                disabled={!confirmed || deleting}
-              >
-                {deleting ? 'Deleting…' : 'Delete account'}
-              </Button>
+            <div className="mt-4">
+              <AuthForm form={form} action="delete" onSubmit={onConfirm}>
+                <TextField<DeleteValues>
+                  name="currentPassword"
+                  label="Current password"
+                  type="password"
+                  autoComplete="current-password"
+                  disabled={isSubmitting}
+                />
+                <div className="mt-5 flex justify-end gap-3">
+                  <Button type="button" variant="outline" onClick={close} disabled={isSubmitting}>
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    variant="destructive"
+                    disabled={!currentPassword || isSubmitting}
+                  >
+                    {isSubmitting ? 'Deleting…' : 'Delete account'}
+                  </Button>
+                </div>
+              </AuthForm>
             </div>
           </div>
         </div>

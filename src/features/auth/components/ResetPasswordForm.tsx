@@ -36,21 +36,19 @@ export function ResetPasswordForm({ token, onSuccess }: ResetPasswordFormProps) 
   }
 
   return (
-    <AuthForm
-      form={form}
-      onSubmit={onSubmit}
-      errorMessage="This reset link is invalid or expired. Request a new one."
-    >
+    <AuthForm form={form} onSubmit={onSubmit} action="reset">
       <TextField<ResetPasswordFormValues>
         name="newPassword"
         label="New password"
         type="password"
+        disabled={form.formState.isSubmitting}
         autoComplete="new-password"
       />
       <TextField<ResetPasswordFormValues>
         name="confirmPassword"
         label="Confirm password"
         type="password"
+        disabled={form.formState.isSubmitting}
         autoComplete="new-password"
       />
       <Button type="submit" className="w-full" disabled={form.formState.isSubmitting}>

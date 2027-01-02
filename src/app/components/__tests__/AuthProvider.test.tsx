@@ -13,6 +13,7 @@ import auth from '@/testing/mocks/auth.json'
 import draft from '@/testing/mocks/draft.json'
 import { server } from '@/testing/msw-server'
 import { openTab } from '@/testing/openTab'
+import { CURRENT_PASSWORD } from '@/testing/passwords'
 
 import { AuthProvider } from '../AuthProvider'
 
@@ -46,7 +47,7 @@ function Probe({
       <span>{result}</span>
       <button onClick={() => settle(login(INPUT))}>login</button>
       <button onClick={() => settle(logout())}>logout</button>
-      <button onClick={() => settle(deleteAccount())}>delete account</button>
+      <button onClick={() => settle(deleteAccount(CURRENT_PASSWORD))}>delete account</button>
       <button onClick={() => settle(recheckSession())}>recheck</button>
       <button onClick={() => settle(apiGet(SHELF))}>load protected</button>
     </div>
@@ -80,7 +81,7 @@ async function clickAndWait(name: string, result: 'resolved' | 'rejected') {
   await screen.findByText(result)
 }
 
-function stubRefresh(result: 401 | 500 | 'network'): Request[] {
+function stubRefresh(result: 401 | 500): Request[] {
   const requests: Request[] = []
   server.use(
     http.get(`http://localhost:8080${SHELF}`, ({ request }) => {
@@ -89,9 +90,7 @@ function stubRefresh(result: 401 | 500 | 'network'): Request[] {
     }),
     http.post(`${BASE}/refresh`, ({ request }) => {
       requests.push(request)
-      return result === 'network'
-        ? HttpResponse.error()
-        : new HttpResponse(null, { status: result })
+      return new HttpResponse(null, { status: result })
     }),
   )
   return requests
@@ -151,16 +150,53 @@ function stubProfileOutage() {
 }
 
 function holdFailedProfile() {
+  const started = holdResponse()
   const response = holdResponse()
   server.use(
     http.post(`${BASE}/login`, () => HttpResponse.json(SESSION_REPLY)),
     http.get(PROFILE_URL, async () => {
+      started.release()
       await response.held
       return new HttpResponse(null, { status: 500 })
     }),
   )
   onTestFinished(response.release)
-  return response
+  return { started: started.held, release: response.release }
+}
+
+async function loginWithFailedProfile(
+  profile: ReturnType<typeof holdFailedProfile>,
+  tab: BroadcastChannel,
+) {
+  let notifications = 0
+  tab.addEventListener('message', () => {
+    notifications += 1
+  })
+  await userEvent.click(screen.getByRole('button', { name: 'login' }))
+  await profile.started
+  await act(() => delay(SETTLE_MS))
+  const beforeRelease = {
+    user: screen.getByTestId('user').textContent,
+    status: screen.getByTestId('status').textContent,
+    notifications,
+  }
+  profile.release()
+  await screen.findByText('rejected')
+  return beforeRelease
+}
+
+function recordDeletion(status: number | 'network') {
+  const requests: unknown[] = []
+  const refresh = vi.fn().mockResolvedValue(undefined)
+  setRefreshHandler(refresh)
+  server.use(
+    http.delete(PROFILE_URL, async ({ request }) => {
+      requests.push(await request.json())
+      return status === 'network' ? HttpResponse.error() : new HttpResponse(null, { status })
+    }),
+  )
+  writeDraft('user', DRAFT_KEY, draft)
+  return { requests, refresh, tab: openTab() }
 }
 
 afterEach(() => {
@@ -183,18 +219,15 @@ describe('AuthProvider', () => {
     await expectReader('user')
   })
 
-  it.each([401, 500, 'network'] as const)(
-    'should sign out only on confirmed expiry (%s)',
-    async (result) => {
-      await renderSignedIn()
-      const requests = stubRefresh(result)
+  it.each([401, 500] as const)('should sign out only on confirmed expiry (%s)', async (result) => {
+    await renderSignedIn()
+    const requests = stubRefresh(result)
 
-      await clickAndWait('load protected', 'rejected')
+    await clickAndWait('load protected', 'rejected')
 
-      expect(requests.map((request) => request.method)).toEqual(['GET', 'POST'])
-      await expectReader(result === 401 ? 'none' : 'user')
-    },
-  )
+    expect(requests.map((request) => request.method)).toEqual(['GET', 'POST'])
+    await expectReader(result === 401 ? 'none' : 'user')
+  })
 
   it('should ignore a late startup profile', async () => {
     const startup = holdStartup()
@@ -283,20 +316,36 @@ describe('AuthProvider', () => {
     await waitFor(() => expect(tab.onmessage).toHaveBeenCalledTimes(1))
   })
 
+  it('should clear the session and drafts after account deletion', async () => {
+    await renderSignedIn()
+    const { requests, refresh, tab } = recordDeletion(204)
+
+    await clickAndWait('delete account', 'resolved')
+
+    expect(requests).toEqual([{ currentPassword: CURRENT_PASSWORD }])
+    expect(refresh).not.toHaveBeenCalled()
+    await expectReader('none')
+    expect(readDraft('user', DRAFT_KEY)).toBeUndefined()
+    await waitFor(() => expect(tab.onmessage).toHaveBeenCalledTimes(1))
+  })
+
   it.each([
-    { deleteStatus: 500, user: 'user', kept: draft },
-    { deleteStatus: 204, user: 'none', kept: undefined },
-  ])(
-    'should clear drafts only after a successful account delete (status $deleteStatus)',
-    async ({ deleteStatus, user, kept }) => {
+    ['the session expired', 401],
+    ['the service is unavailable', 503],
+    ['the network fails', 'network'],
+  ] as const)(
+    'should send deletion once without clearing the session when %s',
+    async (_reason, status) => {
       await renderSignedIn()
-      server.use(http.delete(`${BASE}/me`, () => new HttpResponse(null, { status: deleteStatus })))
-      writeDraft('user', DRAFT_KEY, draft)
+      const { requests, refresh, tab } = recordDeletion(status)
 
-      await clickAndWait('delete account', deleteStatus === 204 ? 'resolved' : 'rejected')
+      await clickAndWait('delete account', 'rejected')
 
-      await expectReader(user)
-      expect(readDraft('user', DRAFT_KEY)).toEqual(kept)
+      expect(requests).toEqual([{ currentPassword: CURRENT_PASSWORD }])
+      expect(refresh).not.toHaveBeenCalled()
+      await expectReader('user')
+      expect(readDraft('user', DRAFT_KEY)).toEqual(draft)
+      await waitFor(() => expect(tab.onmessage).not.toHaveBeenCalled())
     },
   )
 
@@ -317,13 +366,9 @@ describe('AuthProvider', () => {
     const profile = holdFailedProfile()
     const tab = openTab()
 
-    await userEvent.click(screen.getByRole('button', { name: 'login' }))
-    await waitFor(() => expect(tab.onmessage).toHaveBeenCalledTimes(1))
-    expect(screen.getByTestId('user').textContent).toBe('none')
-    expect(screen.getByTestId('status').textContent).toBe('loading')
-    profile.release()
-    await screen.findByText('rejected')
+    const beforeRelease = await loginWithFailedProfile(profile, tab)
 
+    expect(beforeRelease).toEqual({ user: 'none', status: 'loading', notifications: 1 })
     expect(onError).toHaveBeenCalledWith(expect.any(Error))
     expect(onError).not.toHaveBeenCalledWith(expect.any(ApiError))
     await expectReader('none')
